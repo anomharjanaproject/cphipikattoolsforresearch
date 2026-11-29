@@ -113,6 +113,14 @@ Opsional: jalankan `siapkanDemoKotaMaju()` untuk membuat proyek contoh, lalu imp
 1. Isi `API_URL` di `js/config.js`.
 2. Unggah semua file ke repositori → **Settings → Pages → Deploy from branch**.
 
+### 2b. (Alternatif) Hosting di Niagahoster / cPanel dengan domain sendiri
+1. Isi `API_URL` di `js/config.js`.
+2. Member Area Niagahoster → Hosting → **File Manager** → buka `public_html` (atau subfolder, mis. `public_html/skm`).
+3. Unggah **isi** zip lalu **Extract** — pastikan `index.html` dan `.htaccess` berada langsung di folder tersebut (aktifkan *Show hidden files* untuk melihat `.htaccess`).
+4. Aktifkan **SSL** gratis untuk domain, lalu buka `https://domainanda` (HTTPS wajib untuk mode offline).
+5. `.htaccess` sudah memaksa HTTPS, mencegah file lama tercampur setelah update, dan menutup folder `apps-script`.
+6. Setiap update: unggah & timpa file, lalu buka aplikasi dan muat ulang. Apps Script tidak perlu diubah karena domain baru.
+
 ### 3. Alur penggunaan
 1. Calon koordinator memilih paket di beranda → **Daftar** (jenis akun *Project Koordinator*) atau **Pesan paket**.
 2. Super Admin: **Akun Pengguna → Menunggu** → tetapkan paket, kuota & masa berlaku → **Setujui**. Pesanan masuk di **Pesanan Paket**.

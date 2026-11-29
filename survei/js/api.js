@@ -1,5 +1,10 @@
 /* api.js — komunikasi ke Apps Script, sesi login, cache master, sinkronisasi offline */
 const DEMO = !window.CONFIG.API_URL;
+/* Pindah dari mode demo ke server sungguhan: buang sesi & data demo yang masih tersimpan di perangkat */
+if (!DEMO && String(localStorage.getItem('skm_token') || '').indexOf('demo.') === 0) {
+  ['skm_token', 'skm_user', 'skm_proj', 'skm_proj_last'].forEach(k => localStorage.removeItem(k));
+  Object.keys(localStorage).filter(k => k.indexOf('skm_mp_') === 0).forEach(k => localStorage.removeItem(k));
+}
 
 const Session = {
   get token() { return localStorage.getItem('skm_token') || ''; },

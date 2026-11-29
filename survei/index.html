@@ -18,7 +18,9 @@
 <body>
   <div id="app"><div class="loader" style="min-height:80vh"><div class="spin"></div><div>Memuat aplikasi…</div></div></div>
   <noscript>Aktifkan JavaScript untuk memakai aplikasi ini.</noscript>
-  <script src="js/config.js"></script>
+  <script>/* config.js selalu diambil terbaru (tidak memakai cache) agar perubahan API_URL langsung terbaca */
+    document.write('<script src="js/config.js?t=' + Date.now() + '"><\/script>');</script>
+  <script>if (!window.CONFIG) document.write('<script src="js/config.js"><\/script>'); /* cadangan saat offline */</script>
   <script src="js/core.js"></script>
   <script src="js/store.js"></script>
   <script src="js/ui.js"></script>
