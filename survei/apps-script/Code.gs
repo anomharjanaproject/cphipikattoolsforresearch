@@ -62,7 +62,7 @@ function setup() {
   }
   const defaults = {
     app_nama: 'Survey Master by PUI-PT CPHI Universitas Udayana', instansi: 'Dinas Kesehatan Kabupaten/Kota', alamat: 'Jl. ...', kota: 'Kota',
-    telepon: '', email: '', website: '', logo: 'icons/logo.png', logo_ikon: 'icons/logo-icon.png', logo_mitra: 'icons/logo-mitra.png', warna: '#0572b5', warna_2: '#00b8e4', kepala_dinas: '', nip_kepala_dinas: '', kontak_url: 'https://yayasan-pikat.org/'
+    telepon: '', email: '', website: '', logo: 'icons/logo.png', logo_ikon: 'icons/logo-icon.png', logo_mitra: 'icons/logo-mitra.png', warna: '#0572b5', warna_2: '#00b8e4', kepala_dinas: '', nip_kepala_dinas: '', kontak_url: 'https://yayasan-pikat.org/', kontak_wa: '0895-1990-2112'
   };
   Object.keys(defaults).forEach(k => { if (!findRow_('settings', 'key', k)) upsert_('settings', { key: k, value: defaults[k] }, 'key'); });
   const nm = findRow_('settings', 'key', 'app_nama');

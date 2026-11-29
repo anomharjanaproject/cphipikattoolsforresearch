@@ -133,6 +133,15 @@ const UI = {
 };
 
 /* Muat skrip pihak ketiga hanya saat dibutuhkan */
+/* Kontak admin via WhatsApp. Nomor diatur Super Admin di Pengaturan (kontak_wa); bawaan 0895-1990-2112 */
+const ADMIN_WA = '0895-1990-2112';
+function nomorWA(n) { n = String(n || '').replace(/\D/g, ''); if (n.indexOf('0') === 0) n = '62' + n.slice(1); else if (n.indexOf('8') === 0) n = '62' + n; return n; }
+function waAdmin(pesan) {
+  const s = (typeof App !== 'undefined' && App.pubSettings) || {};
+  const u = (typeof Session !== 'undefined' && Session.user) || null;
+  const salam = 'Halo Admin Survey Master' + (u ? ', saya ' + (u.nama || u.email) + (u.instansi ? ' (' + u.instansi + ')' : '') : '') + '.';
+  return 'https://wa.me/' + nomorWA(s.kontak_wa || ADMIN_WA) + '?text=' + encodeURIComponent(salam + ' ' + (pesan || 'Saya ingin bertanya tentang aplikasi Survey Master.'));
+}
 const Lib = {
   _p: {},
   load(src, sri) {

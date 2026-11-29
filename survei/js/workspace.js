@@ -1,5 +1,5 @@
 /* workspace.js — beranda paket layanan (publik), workspace proyek ala Trello/Asana, tugas tim, anggota & undangan */
-const KONTAK = () => (App.pubSettings && App.pubSettings.kontak_url) || 'https://yayasan-pikat.org/';
+const KONTAK = pesan => waAdmin(pesan); // semua tombol "Hubungi kami/admin" → WhatsApp admin
 const tahap = id => Core.TAHAP.find(t => t.id === id) || Core.TAHAP[0];
 /* Langkah proyek 0–4; aman walau server lama tidak mengirim "langkah" */
 const langkahOf = p => { let n = Number(p && p.langkah); if (!isFinite(n)) n = Core.TAHAP.findIndex(t => t.id === (p && p.tahap)); return Math.min(Math.max(n || 0, 0), Core.TAHAP.length - 1); };
@@ -35,7 +35,7 @@ const WS = {
           ['shield', 'Sesuai UU PDP', 'Persetujuan, data pribadi disamarkan di publik']
         ].map(f => `<div class="feat">${I(f[0])}<div><b>${f[1]}</b><span>${f[2]}</span></div></div>`).join('')}</div>
         <div id="lp-pub"></div>
-        <div class="card mt2 kontak-card"><div class="grow"><b>Butuh penawaran khusus?</b><div class="small muted">Tim PUI-PT CPHI siap membantu menyesuaikan paket dengan kebutuhan instansi Anda.</div></div><a class="btn" target="_blank" rel="noopener" href="${esc(KONTAK())}">${I('phone')} Hubungi kami</a></div>
+        <div class="card mt2 kontak-card"><div class="grow"><b>Butuh penawaran khusus?</b><div class="small muted">Tim PUI-PT CPHI siap membantu menyesuaikan paket dengan kebutuhan instansi Anda.</div></div><a class="btn wa" target="_blank" rel="noopener" href="${esc(KONTAK('Saya ingin berkonsultasi tentang paket layanan survei kepuasan.'))}">${I('wa')} Hubungi admin</a></div>
         ${s.logo_mitra ? `<p class="center small muted mt2" style="margin-bottom:8px">Didukung oleh</p>${UI.mitra(s)}` : ''}
         <p class="center small muted mt2">Data responden dilindungi sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi.</p></div>`, false);
     $('#lp-lihat').onclick = e => { e.preventDefault(); $('#lp-paket').scrollIntoView({ behavior: 'smooth' }); };
@@ -102,6 +102,7 @@ const WS = {
         html = `<div class="kh-l">${rinci.map(esc).join('<br>')}</div><div class="kh-v">${rp(total)}</div>`;
       }
       $('#kl-out').innerHTML = html; WS._estimasi = teks; if (onChange) onChange(lap);
+      const wa = $('#pk-wa'); if (wa) wa.href = KONTAK('Saya tertarik dengan paket ' + Core.PAKET[k].nama + '. Perkiraan dari kalkulator: ' + teks + '.');
       return teks;
     };
     $('#kl-n').oninput = hitung;
@@ -129,7 +130,7 @@ const WS = {
         <div class="pk-price big">${hargaPaket(p)}${p.harga ? `<small> / ${esc(p.satuan)}</small>` : p.harga === 0 ? `<small> · ${esc(p.satuan)}</small>` : ''}</div>${p.harga ? '<div class="small" style="opacity:.85">belum termasuk pajak</div>' : ''}</div></div>
       <div class="wrap narrow">
         <div class="card pk-cta">${k === 'uji_coba' ? `<a class="btn lg block" href="#/daftar?paket=uji_coba">${I('rocket')} Mulai uji coba gratis</a>` : `<button class="btn lg block" id="pk-pesan">${I('cart')} ${p.harga === null ? 'Minta penawaran' : 'Pesan paket ini'}</button>`}
-          <a class="btn line block mt" target="_blank" rel="noopener" href="${esc(KONTAK())}">${I('phone')} Hubungi kami</a></div>
+          <a class="btn wa line block mt" target="_blank" rel="noopener" id="pk-wa" href="${esc(KONTAK('Saya tertarik dengan paket ' + p.nama + '.'))}">${I('wa')} Hubungi admin via WhatsApp</a></div>
         ${WS.kalkulator(k)}
         <div class="card"><h3 class="h3">Cocok untuk</h3><p class="muted" style="margin:6px 0 0">${esc(inf.untuk)}</p></div>
         <div class="card"><h3 class="h3">Yang Anda dapatkan</h3><ul class="pk-list">${inf.fitur.map(f => `<li>${I('check')}${esc(f)}</li>`).join('')}${inf.tidak.map(f => `<li class="no">${I('x')}${esc(f)}</li>`).join('')}</ul></div>
@@ -166,7 +167,7 @@ const WS = {
       ev.preventDefault();
       try {
         await API.call('order', { paket: k, nama: $('#o-n', s).value, instansi: $('#o-i', s).value, email: $('#o-e', s).value, telepon: $('#o-t', s).value, pesan: (estimasi ? '[Perkiraan: ' + estimasi + '] ' : '') + $('#o-p', s).value, website: $('#o-web', s).value });
-        $('.sheet-body', s).innerHTML = `<div class="thanks" style="padding:16px 4px"><div class="big">${I('check')}</div><h2>Pesanan terkirim</h2><p class="muted">Terima kasih. Tim PUI-PT CPHI akan menghubungi Anda dalam 1–2 hari kerja.</p><a class="btn line block mt" target="_blank" rel="noopener" href="${esc(KONTAK())}">Hubungi kami sekarang</a></div>`;
+        $('.sheet-body', s).innerHTML = `<div class="thanks" style="padding:16px 4px"><div class="big">${I('check')}</div><h2>Pesanan terkirim</h2><p class="muted">Terima kasih. Tim PUI-PT CPHI akan menghubungi Anda dalam 1–2 hari kerja.</p><a class="btn wa block mt" target="_blank" rel="noopener" href="${esc(KONTAK('Saya baru saja mengirim pesanan paket ' + Core.PAKET[k].nama + ' atas nama ' + $('#o-n', s).value + ' (' + $('#o-i', s).value + ').' + (estimasi ? ' Perkiraan: ' + estimasi + '.' : '')))}">${I('wa')} Konfirmasi ke admin via WhatsApp</a></div>`;
       } catch (e) { const er = $('#o-err', s); er.textContent = e.message; er.classList.remove('hidden'); }
     };
   },
@@ -315,7 +316,10 @@ const WS = {
         s.remove();
         if (baru) { UI.toast('Proyek dibuat', 'ok'); location.hash = '#/p/' + r.id; }
         else { UI.toast('Tersimpan', 'ok'); await Master.load(true); App.route(); }
-      } catch (e) { UI.toast(e.message, 'bad'); }
+      } catch (e) {
+        if (/[Kk]uota|Hubungi/.test(e.message)) { UI.sheet(`<p style="margin-top:0">${esc(e.message)}</p><a class="btn wa block" target="_blank" rel="noopener" href="${esc(waAdmin('Saya ingin menambah kuota proyek. Pesan aplikasi: "' + e.message + '"'))}">${I('wa')} Hubungi admin via WhatsApp</a>`, { title: 'Kuota proyek' }); return; }
+        UI.toast(e.message, 'bad');
+      }
     };
     const dl = $('#pj-del', s); if (dl) dl.onclick = async () => {
       if (!(await UI.confirm('Hapus proyek "' + p.nama + '" beserta form, tugas dan anggotanya? Tindakan ini tidak bisa dibatalkan.', 'Hapus', true))) return;

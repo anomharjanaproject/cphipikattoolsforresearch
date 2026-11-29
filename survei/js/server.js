@@ -142,7 +142,7 @@ var Server = (function () {
   }
   function publicSettings(DB) {
     var s = settingsObj(DB);
-    return { app_nama: s.app_nama, instansi: s.instansi, logo: s.logo, logo_ikon: s.logo_ikon, logo_mitra: s.logo_mitra, warna: s.warna, warna_2: s.warna_2, alamat: s.alamat, kota: s.kota, kontak_url: s.kontak_url || 'https://yayasan-pikat.org/' };
+    return { app_nama: s.app_nama, instansi: s.instansi, logo: s.logo, logo_ikon: s.logo_ikon, logo_mitra: s.logo_mitra, warna: s.warna, warna_2: s.warna_2, alamat: s.alamat, kota: s.kota, kontak_url: s.kontak_url || 'https://yayasan-pikat.org/', kontak_wa: s.kontak_wa || '0895-1990-2112' };
   }
   function pubKop(DB, p) { var s = publicSettings(DB), k = J(p.kop, {}); ['instansi', 'alamat', 'kota'].forEach(function (x) { if (k[x]) s[x] = k[x]; }); return s; }
   function ringkasProyek(DB, p, user) {

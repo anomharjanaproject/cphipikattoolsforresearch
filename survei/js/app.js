@@ -67,7 +67,7 @@ const App = {
     if (!fn) { location.hash = '#/'; return; }
     window.scrollTo(0, 0);
     try {
-      if (tile && r !== 'antrean') {
+      if (tile && r !== 'antrean' && r !== 'bantuan') {
         await Master.load();
         const pk = Master.data.paket || {};
         if (!Session.bisa(tile.perm) || (tile.paket && !pk[tile.paket])) { UI.toast(tile.paket && !pk[tile.paket] ? 'Fitur ini tidak tersedia pada paket ' + pk.nama : 'Menu ini tidak tersedia untuk peran Anda di proyek ini', 'bad'); location.hash = '#/p/' + Session.proj; return; }
@@ -109,7 +109,7 @@ const Views = {
         <div class="field"><label>Password</label><div class="row" style="gap:6px"><input class="inp grow" type="password" id="l-pw" autocomplete="current-password" required><button type="button" class="ibtn" id="l-eye" style="border:1.5px solid var(--line)">${I('eye')}</button></div></div>
         <div class="err hidden" id="l-err"></div>
         <button class="btn lg block" type="submit" id="l-go">${I('lock')} Masuk</button>
-        <p class="center small muted mt">Belum punya akun? <a href="#/daftar${q.inv ? '?inv=' + encodeURIComponent(q.inv) : ''}"><b>Daftar</b></a></p>
+        <p class="center small muted mt">Belum punya akun? <a href="#/daftar${q.inv ? '?inv=' + encodeURIComponent(q.inv) : ''}"><b>Daftar</b></a> · <a href="${esc(waAdmin('Saya butuh bantuan masuk ke aplikasi (lupa password / akun belum aktif).'))}" target="_blank" rel="noopener" id="l-wa"><b>Lupa password? Hubungi admin</b></a></p>
         ${DEMO ? `<div class="mt" style="border-top:1px dashed var(--line);padding-top:12px"><p class="small muted" style="margin:0 0 8px">Mode demo — semua akun memakai password <code>demo1234</code>. Ketuk untuk mengisi:</p><div class="row wrap" id="demo-users"></div></div>` : ''}
         <button type="button" class="btn line block mt" onclick="location.hash='#/'">${I('back')} Kembali</button></form>${UI.mitra(s, 'flat mt')}</div>`, false);
     $('#l-eye').onclick = () => { const p = $('#l-pw'); p.type = p.type === 'password' ? 'text' : 'password'; };
@@ -124,7 +124,11 @@ const Views = {
         if (r.inviteError) UI.toast('Undangan: ' + r.inviteError, 'bad');
         if (r.user.harus_ganti) { UI.toast('Silakan ganti password Anda terlebih dahulu'); location.hash = '#/ganti-password'; return; }
         UI.toast('Selamat datang, ' + (r.user.nama || r.user.email), 'ok'); location.hash = r.joined ? '#/p/' + r.joined.project_id : '#/';
-      } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); btn.disabled = false; btn.innerHTML = I('lock') + ' Masuk'; }
+      } catch (e) {
+        const em = $('#l-email').value.trim();
+        err.innerHTML = esc(e.message) + (/menunggu|ditolak|dinonaktifkan|Hubungi|salah|Terlalu banyak/.test(e.message) ? `<a class="btn wa sm block mt" target="_blank" rel="noopener" href="${esc(waAdmin('Saya tidak bisa masuk dengan email ' + em + '. Pesan aplikasi: "' + e.message + '"'))}">${I('wa')} Hubungi admin via WhatsApp</a>` : '');
+        err.classList.remove('hidden'); btn.disabled = false; btn.innerHTML = I('lock') + ' Masuk';
+      }
     };
     if (DEMO) {
       const users = await API.call('demoUsers');
@@ -179,7 +183,7 @@ const Views = {
           Session.set(l.token, l.user); Session.setProj(r.project_id);
           UI.toast('Selamat datang! Anda telah bergabung ke proyek', 'ok'); location.hash = '#/p/' + r.project_id; return;
         }
-        $('#d-form').innerHTML = `<div class="thanks" style="padding:24px 8px"><div class="big">${I('check')}</div><h2>Pendaftaran terkirim</h2><p class="muted">Akun <b>${esc(email)}</b> menunggu persetujuan admin. ${role === 'koordinator' ? 'Untuk paket berbayar, tim kami akan menghubungi Anda.' : 'Agar langsung aktif, minta Koordinator proyek mengirim tautan undangan.'}</p><a class="btn lg mt" href="#/login">Ke halaman masuk</a><a class="btn line mt" target="_blank" rel="noopener" href="${esc(KONTAK())}">Hubungi kami</a></div>`;
+        $('#d-form').innerHTML = `<div class="thanks" style="padding:24px 8px"><div class="big">${I('check')}</div><h2>Pendaftaran terkirim</h2><p class="muted">Akun <b>${esc(email)}</b> menunggu persetujuan admin. ${role === 'koordinator' ? 'Untuk paket berbayar, tim kami akan menghubungi Anda.' : 'Agar langsung aktif, minta Koordinator proyek mengirim tautan undangan.'}</p><a class="btn lg mt" href="#/login">Ke halaman masuk</a><a class="btn wa mt" target="_blank" rel="noopener" href="${esc(KONTAK('Saya baru mendaftar akun ' + (role === 'koordinator' ? 'Project Koordinator' : 'Anggota Tim') + ' dengan email ' + email + '. Mohon dibantu persetujuannya.'))}">${I('wa')} Hubungi admin via WhatsApp</a></div>`;
       } catch (e) { show(e.message); btn.disabled = false; btn.innerHTML = I('user') + ' Kirim pendaftaran'; }
     };
   },
@@ -302,6 +306,7 @@ const Views = {
         ${Session.proj ? `<div class="li" id="p-sync"><div class="li-ico c8">${I('sync')}</div><div class="grow"><div class="li-t">Perbarui data proyek</div><div class="li-s">Form, fasilitas & unit untuk mode offline</div></div></div>` : ''}
         <a class="li" href="#/paket"><div class="li-ico c7">${I('gift')}</div><div class="grow"><div class="li-t">Paket layanan</div><div class="li-s">Lihat & bandingkan paket</div></div></a>
         <a class="li" href="#/antrean"><div class="li-ico c3">${I('clip')}</div><div class="grow li-t">Antrean offline</div><span class="badge hidden" data-qbadge></span></a>
+        <a class="li" target="_blank" rel="noopener" href="${esc(waAdmin('Saya butuh bantuan terkait akun/proyek saya di Survey Master.'))}"><div class="li-ico c5">${I('wa')}</div><div class="grow"><div class="li-t">Hubungi admin</div><div class="li-s">WhatsApp ${esc((App.pubSettings || {}).kontak_wa || ADMIN_WA)}</div></div></a>
         <div class="li" id="p-tour"><div class="li-ico c3">${I('help')}</div><div class="grow"><div class="li-t">Putar ulang semua tips</div><div class="li-s">Tur akan muncul lagi di setiap halaman</div></div></div>
         <label class="li switch" style="margin:0"><span class="li-ico c9">${I('eye')}</span><span class="grow li-t">Tampilkan tips otomatis</span><input type="checkbox" id="p-tauto" ${localStorage.getItem('skm_tour_mati') ? '' : 'checked'}></label>
         <a class="li" href="#/ganti-password"><div class="li-ico c5">${I('lock')}</div><div class="grow li-t">Ganti password</div></a>
@@ -342,6 +347,7 @@ const Views = {
     const step = (n, t, d) => `<div class="li" style="cursor:default;align-items:flex-start"><div class="li-ico c1" style="font-weight:800">${n}</div><div class="grow"><div class="li-t">${t}</div><div class="li-s">${d}</div></div></div>`;
     App.view(UI.topbar('Bantuan') + `<div class="wrap narrow mt">
       <div class="card" style="background:var(--pri-soft);box-shadow:none"><div class="row"><div class="grow small"><b>Bingung?</b> Ketuk tombol <b>?</b> di kiri bawah pada halaman mana pun untuk melihat tips halaman tersebut.</div><button class="btn sm" id="bt-tour">${I('help')} Putar tur</button></div></div>
+      <a class="card kontak-card" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="${esc(waAdmin('Saya butuh bantuan menggunakan aplikasi Survey Master.'))}"><span class="t-ico c5" style="width:44px;height:44px">${I('wa')}</span><div class="grow"><b>Masih bingung? Hubungi admin</b><div class="small muted">WhatsApp ${esc((App.pubSettings || {}).kontak_wa || ADMIN_WA)}</div></div>${I('chev', 'chev')}</a>
       <div class="sec-title"><h3>Alur kerja</h3></div><div class="list">
         ${step(1, 'Buat proyek', 'Project Koordinator menekan "Proyek baru" di Workspace. Kuota proyek, jumlah fasilitas, respons dan fitur mengikuti paket akun.')}
         ${step(2, 'Atur tim & visibilitas', 'Menu Anggota: tambah akun via email atau kirim tautan undangan (WhatsApp). Peran: Koordinator, Data Manager, Enumerator, Pengamat. Atur pengisian publik & dashboard publik di Pengaturan proyek.')}

@@ -36,6 +36,8 @@ Frontend (HTML/CSS/JS) di-host di **GitHub Pages**; data disimpan di **Google Sp
 - Paket *Laporan Inti* otomatis hanya bisa membuat laporan ringkas di aplikasi; laporan lengkap tersedia pada paket *Laporan Lengkap*, Rumah Sakit, dan Kustom.
 - Tarif mudah diubah di `js/paket-info.js` (tabel `TARIF`) dan batas fitur di `js/core.js` (`PAKET`). Paket lama (Mandiri, Enumerator, Wilayah) tetap dikenali untuk akun yang sudah memakainya, tetapi tidak lagi ditawarkan.
 
+**Hubungi admin via WhatsApp** — semua tombol “Hubungi kami/admin” (beranda, detail paket, pesanan terkirim, pendaftaran terkirim, gagal masuk/lupa password, kuota proyek penuh, Profil, Bantuan) membuka WhatsApp ke **0895-1990-2112** dengan pesan otomatis sesuai konteks (nama, instansi, paket, perkiraan biaya). Nomor dapat diganti Super Admin di **Pengaturan → Nomor WhatsApp admin**.
+
 **Perbaikan**
 - Galat *“Cannot read properties of undefined (reading 'panjang')”*: muncul bila frontend sudah versi baru tetapi Apps Script belum diperbarui. Aplikasi kini tetap berjalan dan menampilkan peringatan “Server Apps Script belum diperbarui”.
 - Pemuatan lebih cepat: beranda & halaman proyek tampil seketika dari data tersimpan di perangkat lalu diperbarui di latar; service worker memakai salinan cache bila jaringan > 4 detik.

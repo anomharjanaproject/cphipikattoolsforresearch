@@ -60,7 +60,7 @@ const Mock = (() => {
       app_nama: 'Survey Master by PUI-PT CPHI Universitas Udayana', instansi: 'Dinas Kesehatan Kota Maju', alamat: 'Jl. Sehat Sejahtera No. 1, Kota Maju',
       kota: 'Kota Maju', telepon: '(0361) 123456', email: 'dinkes@kotamaju.go.id', website: 'dinkes.kotamaju.go.id',
       logo: 'icons/logo.png', logo_ikon: 'icons/logo-icon.png', logo_mitra: 'icons/logo-mitra.png', warna: '#0572b5', warna_2: '#00b8e4',
-      kepala_dinas: 'dr. Nama Kepala Dinas, M.Kes', nip_kepala_dinas: '19700101 199803 1 001', kontak_url: 'https://yayasan-pikat.org/'
+      kepala_dinas: 'dr. Nama Kepala Dinas, M.Kes', nip_kepala_dinas: '19700101 199803 1 001', kontak_url: 'https://yayasan-pikat.org/', kontak_wa: '0895-1990-2112'
     }).map(([key, value]) => ({ key, value }));
 
     const U = (email, nama, role, status, extra) => Object.assign({ email, nama, role, faskes_ids: [], aktif: status === 'disetujui', status, telepon: '', catatan: '', instansi: '', paket: '', kuota_proyek: '', paket_berakhir: '', minta: role, salt: email, pass_hash: h(DEMO_PW, email), harus_ganti: false, dibuat: now }, extra || {});

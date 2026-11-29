@@ -554,7 +554,7 @@ const Admin = (() => {
   /* ================= PENGATURAN ================= */
   async function pengaturan() {
     const S = Object.assign({}, await API.call('settings'));
-    const F = [['app_nama', 'Nama aplikasi'], ['instansi', 'Nama instansi (Dinas Kesehatan)'], ['alamat', 'Alamat'], ['kota', 'Kabupaten/Kota'], ['telepon', 'Telepon'], ['email', 'Email'], ['website', 'Website'], ['kepala_dinas', 'Nama Kepala Dinas'], ['nip_kepala_dinas', 'NIP Kepala Dinas']];
+    const F = [['app_nama', 'Nama aplikasi'], ['instansi', 'Nama instansi (Dinas Kesehatan)'], ['alamat', 'Alamat'], ['kota', 'Kabupaten/Kota'], ['telepon', 'Telepon'], ['email', 'Email'], ['website', 'Website'], ['kepala_dinas', 'Nama Kepala Dinas'], ['nip_kepala_dinas', 'NIP Kepala Dinas'], ['kontak_wa', 'Nomor WhatsApp admin (tombol “Hubungi admin”)']];
     App.view(UI.topbar('Pengaturan') + `<div class="wrap narrow mt">
       <div class="card"><h3>Identitas & kop laporan</h3>${F.map(f => `<div class="field"><label>${f[1]}</label><input class="inp" data-s="${f[0]}" value="${esc(S[f[0]] || '')}"></div>`).join('')}</div>
       <div class="card"><h3>Tampilan</h3>
