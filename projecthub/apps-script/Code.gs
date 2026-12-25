@@ -3,7 +3,7 @@
  *  ProjectHub — Backend API (Google Apps Script)
  *  Database : Google Sheets (script terikat ke spreadsheet)
  *  Email    : MailApp (Google Workspace, ±1.500 penerima/hari)
- *  Akun     : Super Admin, Admin Organisasi, Anggota
+ *  Akun     : Super Admin, Manajemen, Admin Organisasi, Anggota
  *  Proyek   : Director, Team Lead, Admin Proyek, Technical Officer
  * ==================================================================
  *  LANGKAH PERTAMA (lihat juga README.md di repositori):
@@ -35,7 +35,7 @@ const CONFIG = {
   LOCKOUT_SECONDS: 15 * 60
 };
 
-const VERSION = '2026.10.30-9'; // samakan dengan APP_VERSION di index.html
+const VERSION = '2026.12.25-1'; // samakan dengan APP_VERSION di index.html
 
 /** Role DI DALAM proyek. Satu akun bisa punya role berbeda di tiap proyek. */
 const ROLES = { DIRECTOR: 'Director', LEAD: 'Team Lead', ADMINP: 'Admin Proyek', OFFICER: 'Technical Officer' };
@@ -45,25 +45,37 @@ const PROJECT_ROLES = [ROLES.DIRECTOR, ROLES.LEAD, ROLES.ADMINP, ROLES.OFFICER];
  * Jenis AKUN (tingkat organisasi):
  *  - Super Admin : melihat & mengelola semua proyek TIM (setara Director), kelola akun, tunjuk Super Admin lain.
  *                  Pemilik aplikasi selalu Super Admin. Nilai lama 'Director' di sheet Users dianggap Super Admin.
+ *  - Manajemen   : memonitor SEMUA proyek berafiliasi (lihat ORGS) termasuk nilai kontrak & reward, tanpa bisa mengubah.
+ *                  Hanya Super Admin yang dapat menunjuk akun Manajemen.
  *  - Admin       : Admin Organisasi — hanya mengurus akun (setujui, nonaktifkan, reset password).
  *  - Anggota     : akun biasa.
- * Proyek PERSONAL tetap hanya terlihat oleh pemiliknya, termasuk bagi Super Admin.
+ * Proyek PERSONAL tanpa afiliasi hanya terlihat oleh pemiliknya, termasuk bagi Super Admin.
  */
-const ACCOUNT = { SUPER: 'Super Admin', ADMIN: 'Admin', MEMBER: 'Anggota' };
-const ACCOUNT_TYPES = [ACCOUNT.SUPER, ACCOUNT.ADMIN, ACCOUNT.MEMBER];
+const ACCOUNT = { SUPER: 'Super Admin', MGMT: 'Manajemen', ADMIN: 'Admin', MEMBER: 'Anggota' };
+const ACCOUNT_TYPES = [ACCOUNT.SUPER, ACCOUNT.MGMT, ACCOUNT.ADMIN, ACCOUNT.MEMBER];
+/**
+ * AFILIASI ORGANISASI. Proyek yang memakai salah satu nama di bawah ini (tim maupun personal) selalu terlihat:
+ *  - oleh Manajemen & Super Admin : semuanya, termasuk nilai kontrak dan reward;
+ *  - oleh semua akun aktif        : tim, peran, durasi, tugas, progres, luaran, partner, total jam — TANPA nilai kontrak & reward.
+ * Untuk menambah organisasi: tambahkan di sini DAN di ORGS pada index.html.
+ */
+const ORGS = ['CPHI', 'PIKAT'];
+const NO_ORG = 'Tanpa Afiliasi';
 const CLOSED = ['Selesai', 'Dibatalkan'];
 
 const SCHEMA = {
   Users: ['id', 'name', 'email', 'role', 'active', 'passwordHash', 'salt', 'mustChange', 'createdAt'],
   Projects: ['id', 'code', 'name', 'client', 'category', 'mode', 'status', 'contractValue', 'currency',
-    'startDate', 'endDate', 'leadId', 'memberIds', 'ownerId', 'description', 'createdAt', 'updatedAt', 'team', 'docLink'],
+    'startDate', 'endDate', 'leadId', 'memberIds', 'ownerId', 'description', 'createdAt', 'updatedAt', 'team', 'docLink',
+    'affiliation', 'partners', 'fundingSource', 'outputs', 'rewardScheme', 'rewardNote'],
   Milestones: ['id', 'projectId', 'name', 'dueDate', 'weight', 'status', 'createdAt', 'updatedAt'],
   Deliverables: ['id', 'projectId', 'milestoneId', 'name', 'picId', 'dueDate', 'status', 'link', 'createdAt', 'updatedAt'],
   Tasks: ['id', 'projectId', 'title', 'assigneeId', 'priority', 'status', 'dueDate', 'description', 'createdAt', 'updatedAt', 'deliverableId'],
   ActivityLog: ['timestamp', 'userId', 'action', 'entity', 'entityId', 'projectId', 'detail'],
   Timesheets: ['id', 'userId', 'projectId', 'taskId', 'date', 'hours', 'note', 'createdAt', 'updatedAt'],
   Finance: ['id', 'projectId', 'userId', 'name', 'position', 'basis', 'rate', 'qty', 'taxPct', 'instFeePct',
-    'donationPct', 'otherDeduction', 'note', 'createdAt', 'updatedAt', 'updatedBy'],
+    'donationPct', 'otherDeduction', 'note', 'createdAt', 'updatedAt', 'updatedBy',
+    'nonCash', 'payStatus', 'paidAmount', 'payDate'],
   ProjectFinance: ['id', 'instFeePct', 'contractTaxPct', 'otherCosts', 'defaultTaxPct', 'defaultInstFeePct',
     'defaultDonationPct', 'note', 'updatedAt', 'updatedBy'] // id = id proyek
 };
@@ -86,6 +98,7 @@ const ACTIONS = {
   diag: diag_,
   saveProject: saveProject_,
   deleteProject: deleteProject_,
+  saveAffiliation: saveAffiliation_,
   saveMilestone: saveMilestone_,
   deleteMilestone: deleteMilestone_,
   saveDeliverable: saveDeliverable_,
@@ -391,7 +404,35 @@ function isSuper_(u) {
 }
 /** Boleh mengurus akun: Super Admin atau Admin Organisasi. */
 function isAdmin_(u) { return !!u && (isSuper_(u) || u.role === ACCOUNT.ADMIN); }
-function accountType_(u) { return isSuper_(u) ? ACCOUNT.SUPER : u && u.role === ACCOUNT.ADMIN ? ACCOUNT.ADMIN : ACCOUNT.MEMBER; }
+/** Boleh memonitor semua proyek berafiliasi, termasuk nilai kontrak & reward. */
+function isMgmt_(u) { return !!u && (isSuper_(u) || u.role === ACCOUNT.MGMT); }
+function accountType_(u) {
+  if (isSuper_(u)) return ACCOUNT.SUPER;
+  return u && (u.role === ACCOUNT.MGMT || u.role === ACCOUNT.ADMIN) ? u.role : ACCOUNT.MEMBER;
+}
+function accountLabel_(u) { const t = accountType_(u); return t === ACCOUNT.ADMIN ? 'Admin Organisasi' : t; }
+/** Akun yang hanya boleh diubah/direset Super Admin (karena bisa melihat reward semua proyek). */
+function isProtected_(u) { return isMgmt_(u); }
+
+/** Daftar organisasi pada sebuah proyek, mis. ['CPHI', 'PIKAT']. Kosong = belum diisi atau tanpa afiliasi. */
+function orgsOf_(p) {
+  const have = splitIds_(p && p.affiliation).map(function (x) { return x.toUpperCase(); });
+  return ORGS.filter(function (o) { return have.indexOf(o.toUpperCase()) >= 0; });
+}
+function isOrg_(p) { return orgsOf_(p).length > 0; }
+/** Memeriksa & merapikan nilai afiliasi kiriman frontend. */
+function cleanAffiliation_(v) {
+  const orgs = orgsOf_({ affiliation: v });
+  if (orgs.length) return orgs.join(',');
+  if (String(v || '').trim().toLowerCase() === NO_ORG.toLowerCase()) return NO_ORG;
+  throw err_('Afiliasi proyek wajib dipilih: ' + ORGS.join(', ') + ', atau ' + NO_ORG + '.');
+}
+/** Afiliasi yang sudah dipakai tidak bisa dilepas sendiri, supaya proyek tidak hilang dari pantauan manajemen. */
+function guardAffiliation_(user, before, next) {
+  if (before && isOrg_(before) && !isOrg_({ affiliation: next }) && !isSuper_(user)) {
+    throw err_('Proyek ini sudah berafiliasi ' + orgsOf_(before).join(' & ') + '. Hanya Super Admin yang dapat melepas afiliasinya.', 'FORBIDDEN');
+  }
+}
 
 /**
  * Susunan tim proyek disimpan di kolom `team` dengan format:
@@ -439,6 +480,10 @@ function roleIn_(u, p) {
   return null;
 }
 
+/**
+ * canView_ = ikut di dalam proyek (boleh membuka ruang kerja, membuat tugas sendiri, mencatat jam).
+ * Melihat proyek berafiliasi milik tim lain TIDAK lewat sini, tetapi lewat orgData_ yang sudah disaring dan hanya-baca.
+ */
 function canView_(u, p) {
   if (p.mode === 'personal') return p.ownerId === u.id;
   return !!roleIn_(u, p) || !!assignedTo_(u)[p.id];
@@ -537,7 +582,7 @@ function bootstrap_(p, user) {
     milestones: readAll_('Milestones').filter(inP),
     deliverables: readAll_('Deliverables').filter(inP),
     tasks: readAll_('Tasks').filter(inP),
-    activity: readAll_('ActivityLog').filter(inP).slice(-40).reverse(),
+    activity: readAll_('ActivityLog').filter(function (a) { return inP(a) && logVisible_(a, managed); }).slice(-40).reverse(),
     // Timesheet: milik sendiri + milik anggota di proyek yang Anda pimpin (Director/TL), 200 hari terakhir
     timesheets: readAll_('Timesheets').filter(function (t) {
       return ids[t.projectId] && t.date >= since && (t.userId === user.id || managed[t.projectId]);
@@ -545,9 +590,70 @@ function bootstrap_(p, user) {
     // Keuangan: hanya untuk Director & Team Lead proyek
     finance: readAll_('Finance').filter(function (f) { return managed[f.projectId]; }),
     projectFinance: readAll_('ProjectFinance').filter(function (f) { return managed[f.id]; }),
+    myRewards: myRewards_(user), // honor milik sendiri di semua proyek
+    org: orgData_(user),         // semua proyek berafiliasi, hanya-baca
     serverTime: now_(),
     rev: rev
   };
+}
+
+/** Catatan aktivitas keuangan hanya untuk pengelola proyek. */
+function logVisible_(a, managed) {
+  return !/keuangan/i.test(a.entity) || !!managed[a.projectId];
+}
+
+function only_(rec, keys) { const o = {}; keys.forEach(function (k) { o[k] = rec[k] === undefined ? '' : rec[k]; }); return o; }
+
+/** Honor milik user sendiri. Honor orang lain tidak pernah ikut terkirim. */
+function myRewards_(user) {
+  const projects = indexBy_(readAll_('Projects'), 'id');
+  return readAll_('Finance').filter(function (f) { return f.userId === user.id && projects[f.projectId]; }).map(function (f) {
+    const o = only_(f, ['id', 'projectId', 'position', 'basis', 'nonCash', 'payStatus', 'payDate'].concat(FIN_NUM));
+    const p = projects[f.projectId];
+    o.projectName = p.name; o.currency = p.currency || 'IDR';
+    return o;
+  });
+}
+
+/**
+ * Data Monitoring / Peta Kesibukan: SEMUA proyek berafiliasi, untuk semua akun aktif.
+ * Kolom dipilih satu per satu, jadi kolom baru tidak otomatis ikut terbuka.
+ * Nilai kontrak, reward, deskripsi & link dokumen hanya dikirim ke Manajemen / Super Admin.
+ */
+function orgData_(user) {
+  const mg = isMgmt_(user), all = readAll_('Projects'), ids = {};
+  const base = ['id', 'code', 'name', 'client', 'category', 'status', 'startDate', 'endDate', 'partners', 'fundingSource', 'outputs', 'updatedAt'];
+  const extra = ['contractValue', 'currency', 'description', 'docLink', 'rewardScheme', 'rewardNote'];
+  const projects = all.filter(isOrg_).map(function (x) {
+    ids[x.id] = true;
+    const o = only_(x, mg ? base.concat(extra) : base);
+    o.mode = x.mode === 'personal' ? 'personal' : 'team';
+    o.affiliation = orgsOf_(x).join(',');
+    o.team = teamOf_(Object.assign({}, x, { mode: o.mode }));
+    return o;
+  });
+  const inOrg = function (r) { return ids[r.projectId]; };
+  const pick = function (name, keys) { return readAll_(name).filter(inOrg).map(function (r) { return only_(r, keys); }); };
+  const since = shiftDate_(today_(), -30), hours = {};
+  readAll_('Timesheets').filter(inOrg).forEach(function (t) { // hanya jumlah jam, tanpa isi catatan
+    const k = t.projectId + '|' + t.userId, h = Number(t.hours) || 0;
+    const o = hours[k] = hours[k] || { projectId: t.projectId, userId: t.userId, total: 0, last30: 0 };
+    o.total += h; if (t.date >= since) o.last30 += h;
+  });
+  const out = {
+    projects: projects,
+    milestones: pick('Milestones', ['id', 'projectId', 'name', 'dueDate', 'weight', 'status']),
+    deliverables: pick('Deliverables', ['id', 'projectId', 'name', 'picId', 'dueDate', 'status']),
+    tasks: pick('Tasks', ['id', 'projectId', 'title', 'assigneeId', 'priority', 'status', 'dueDate']),
+    hours: Object.keys(hours).map(function (k) { return hours[k]; }),
+    finance: [], projectFinance: []
+  };
+  if (mg) {
+    out.finance = readAll_('Finance').filter(inOrg);
+    out.projectFinance = readAll_('ProjectFinance').filter(function (f) { return ids[f.id]; });
+    out.unset = all.filter(function (x) { return !String(x.affiliation || '').trim(); }).length; // belum memilih afiliasi
+  }
+  return out;
 }
 
 function decorateProject_(user, x) {
@@ -559,7 +665,8 @@ function decorateProject_(user, x) {
   c.canManage = canManage_(user, c);
   c.canSeeValue = canSeeValue_(user, c);
   c.team = teamOf_(c); // array [{userId, role}] untuk frontend (dihitung terakhir)
-  if (!c.canSeeValue) c.contractValue = '';
+  c.affiliation = orgsOf_(c).join(',') || (String(c.affiliation || '').trim() ? NO_ORG : '');
+  if (!c.canSeeValue) { c.contractValue = ''; c.rewardScheme = ''; c.rewardNote = ''; }
   return c;
 }
 
@@ -567,8 +674,10 @@ function decorateProject_(user, x) {
 
 function saveProject_(p, user) {
   const f = pick_(p, ['code', 'name', 'client', 'category', 'status', 'contractValue', 'currency',
-    'startDate', 'endDate', 'description', 'docLink']);
+    'startDate', 'endDate', 'description', 'docLink',
+    'affiliation', 'partners', 'fundingSource', 'outputs', 'rewardScheme', 'rewardNote']);
   if (f.docLink) f.docLink = cleanUrl_(f.docLink);
+  if (!p.id || f.affiliation !== undefined) f.affiliation = cleanAffiliation_(f.affiliation);
   const res = withLock_(function () {
     const users = readAll_('Users');
     let before = null, rec, team = null;
@@ -591,9 +700,10 @@ function saveProject_(p, user) {
           }
         }
       } else if (role === ROLES.LEAD || role === ROLES.ADMINP) {
-        delete f.contractValue; delete f.currency; // Team Lead / Admin Proyek: info dasar & dokumen saja
+        delete f.contractValue; delete f.currency; delete f.affiliation; // Team Lead / Admin Proyek: info dasar & dokumen saja
       } else throw forbidden_();
       if (f.name === '') throw err_('Nama proyek wajib diisi.');
+      if (f.affiliation !== undefined) guardAffiliation_(user, before, f.affiliation);
       f.updatedAt = now_();
     } else {
       if (!f.name) throw err_('Nama proyek wajib diisi.');
@@ -627,6 +737,18 @@ function saveProject_(p, user) {
   });
   if (res.rec.mode === 'team' || (res.before && res.before.mode !== 'personal')) notifyProjectMembers_(user, res.before, res.rec);
   return decorateProject_(user, res.rec);
+}
+
+/** Super Admin membetulkan afiliasi proyek mana pun yang terpantau, termasuk proyek personal berafiliasi. */
+function saveAffiliation_(p, user) {
+  const next = cleanAffiliation_(p.affiliation);
+  return withLock_(function () {
+    const cur = mustFind_('Projects', p.id);
+    if (!isSuper_(user) || !(isOrg_(cur) || canView_(user, cur))) throw forbidden_();
+    const rec = update_('Projects', cur.id, { affiliation: next, updatedAt: now_() });
+    log_(user, 'mengubah afiliasi', 'Proyek', cur.id, cur.id, cur.name + ' [' + next.replace(',', ' & ') + ']');
+    return { id: rec.id, affiliation: next };
+  });
 }
 
 function deleteProject_(p, user) {
@@ -731,10 +853,14 @@ function cleanUrl_(u) {
 
 /** Seluruh riwayat aktivitas (maks. 500 terbaru) untuk proyek yang bisa dilihat user. */
 function activityLog_(p, user) {
-  const ids = {};
-  readAll_('Projects').forEach(function (x) { if (canView_(user, x)) ids[x.id] = true; });
+  const ids = {}, managed = {};
+  readAll_('Projects').forEach(function (x) {
+    if (canView_(user, x)) ids[x.id] = true;
+    if (canManage_(user, x)) managed[x.id] = true;
+  });
   const pid = p.projectId ? String(p.projectId) : '';
   return readAll_('ActivityLog').filter(function (a) {
+    if (!logVisible_(a, managed)) return false;
     if (pid) return a.projectId === pid && ids[pid];
     return ids[a.projectId] || (!a.projectId && a.userId === user.id);
   }).slice(-500).reverse();
@@ -832,16 +958,20 @@ function deleteTimesheet_(p, user) {
 }
 
 /* ============================ KEUANGAN ========================== */
-/* Hanya Director & Team Lead proyek. Nominal tidak dicatat di ActivityLog. */
+/* Dikelola Director, Team Lead & Admin Proyek; dilihat juga oleh Manajemen (orgData_). Setiap orang melihat
+ * honornya sendiri (myRewards_). Nominal tidak dicatat di ActivityLog. */
 
-const FIN_NUM = ['rate', 'qty', 'taxPct', 'instFeePct', 'donationPct', 'otherDeduction'];
+const FIN_NUM = ['rate', 'qty', 'taxPct', 'instFeePct', 'donationPct', 'otherDeduction', 'paidAmount'];
+const PAY_STATUS = ['Belum dibayar', 'Dibayar sebagian', 'Lunas'];
 
 function saveFinance_(p, user) {
   return withLock_(function () {
     const before = p.id ? mustFind_('Finance', p.id) : null;
     const project = mustFind_('Projects', before ? before.projectId : p.projectId);
-    if (!canManage_(user, project)) throw err_('Keuangan hanya dapat dikelola Director atau Team Lead proyek.', 'FORBIDDEN');
-    const f = pick_(p, ['userId', 'name', 'position', 'basis', 'note'].concat(FIN_NUM));
+    if (!canManage_(user, project)) throw err_('Keuangan hanya dapat dikelola Director, Team Lead, atau Admin Proyek.', 'FORBIDDEN');
+    const f = pick_(p, ['userId', 'name', 'position', 'basis', 'note', 'nonCash', 'payStatus', 'payDate'].concat(FIN_NUM));
+    if (f.payStatus && PAY_STATUS.indexOf(f.payStatus) < 0) throw err_('Status pembayaran tidak valid.');
+    if (f.payDate && !/^\d{4}-\d{2}-\d{2}$/.test(f.payDate)) throw err_('Tanggal pembayaran tidak valid.');
     FIN_NUM.forEach(function (k) {
       if (f[k] === undefined || f[k] === '') return;
       const n = Number(String(f[k]).replace(',', '.'));
@@ -859,7 +989,7 @@ function saveFinance_(p, user) {
     let rec;
     if (before) rec = update_('Finance', before.id, f);
     else {
-      rec = Object.assign({ basis: 'Paket', qty: '1', taxPct: '0', instFeePct: '0', donationPct: '0', otherDeduction: '0' }, f,
+      rec = Object.assign({ basis: 'Paket', qty: '1', taxPct: '0', instFeePct: '0', donationPct: '0', otherDeduction: '0', payStatus: PAY_STATUS[0], paidAmount: '0' }, f,
         { id: uid_('FIN'), projectId: project.id, createdAt: now_() });
       insert_('Finance', rec);
     }
@@ -881,7 +1011,7 @@ function deleteFinance_(p, user) {
 function saveProjectFinance_(p, user) {
   return withLock_(function () {
     const project = mustFind_('Projects', p.projectId);
-    if (!canManage_(user, project)) throw err_('Keuangan hanya dapat dikelola Director atau Team Lead proyek.', 'FORBIDDEN');
+    if (!canManage_(user, project)) throw err_('Keuangan hanya dapat dikelola Director, Team Lead, atau Admin Proyek.', 'FORBIDDEN');
     const f = pick_(p, ['instFeePct', 'contractTaxPct', 'otherCosts', 'defaultTaxPct', 'defaultInstFeePct', 'defaultDonationPct', 'note']);
     Object.keys(f).forEach(function (k) {
       if (k === 'note' || f[k] === '') return;
@@ -905,7 +1035,7 @@ function saveUser_(p, user) {
   const f = pick_(p, ['name', 'email', 'role', 'active']);
   if (f.role && ACCOUNT_TYPES.indexOf(f.role) < 0) throw err_('Jenis akun tidak valid.');
   const iAmSuper = isSuper_(user);
-  if (f.role === ACCOUNT.SUPER && !iAmSuper) throw err_('Hanya Super Admin yang dapat menunjuk Super Admin.', 'FORBIDDEN');
+  if ((f.role === ACCOUNT.SUPER || f.role === ACCOUNT.MGMT) && !iAmSuper) throw err_('Hanya Super Admin yang dapat menunjuk Super Admin atau Manajemen.', 'FORBIDDEN');
   if (f.email !== undefined) f.email = f.email.trim().toLowerCase();
   const res = withLock_(function () {
     const all = readAll_('Users');
@@ -917,7 +1047,7 @@ function saveUser_(p, user) {
       if (p.id === user.id && (f.active === 'no' || (f.role && f.role !== accountType_(user)))) {
         throw err_('Anda tidak dapat menonaktifkan akun sendiri atau mengubah jenis akun Anda sendiri.');
       }
-      if (isSuper_(before) && !iAmSuper) throw err_('Akun Super Admin hanya dapat diubah oleh Super Admin.', 'FORBIDDEN');
+      if (isProtected_(before) && !iAmSuper) throw err_('Akun Super Admin dan Manajemen hanya dapat diubah oleh Super Admin.', 'FORBIDDEN');
       if (String(before.email).toLowerCase() === ownerEmail_() && ((f.role && f.role !== ACCOUNT.SUPER) || f.active === 'no')) {
         throw err_('Akun pemilik aplikasi selalu Super Admin dan tidak dapat dinonaktifkan.');
       }
@@ -933,7 +1063,7 @@ function saveUser_(p, user) {
   if (res.approved) {
     sendMail_(res.rec.email, 'Akun Anda telah disetujui', 'Akun Anda sudah aktif',
       '<p>Halo ' + esc_(res.rec.name) + ',</p><p>' + esc_(user.name) + ' telah menyetujui pendaftaran Anda' +
-      (accountType_(res.rec) !== ACCOUNT.MEMBER ? ' sebagai <b>' + esc_(accountType_(res.rec) === ACCOUNT.ADMIN ? 'Admin Organisasi' : 'Super Admin') + '</b>' : '') + '. Sekarang Anda dapat masuk menggunakan email dan password yang Anda buat saat mendaftar.</p>' +
+      (accountType_(res.rec) !== ACCOUNT.MEMBER ? ' sebagai <b>' + esc_(accountLabel_(res.rec)) + '</b>' : '') + '. Sekarang Anda dapat masuk menggunakan email dan password yang Anda buat saat mendaftar.</p>' +
       '<p>Role Anda (Director, Team Lead, Admin Proyek, atau Technical Officer) ditentukan per proyek oleh Director proyek tersebut. Anda juga bisa membuat proyek sendiri.</p>');
   }
   return publicUser_(res.rec);
@@ -944,7 +1074,7 @@ function resetPassword_(p, user) {
   const temp = randomPassword_();
   const rec = withLock_(function () {
     const target = mustFind_('Users', p.id);
-    if (isSuper_(target) && !isSuper_(user)) throw err_('Password Super Admin hanya dapat direset oleh Super Admin.', 'FORBIDDEN');
+    if (isProtected_(target) && !isSuper_(user)) throw err_('Password akun Super Admin dan Manajemen hanya dapat direset oleh Super Admin.', 'FORBIDDEN');
     const salt = Utilities.getUuid();
     return update_('Users', p.id, { salt: salt, passwordHash: hash_(temp, salt), mustChange: 'yes' });
   });
@@ -969,7 +1099,7 @@ function createUser_(f, temp) {
 
 function sendWelcome_(u, temp) {
   sendMail_(u.email, 'Akun Anda telah dibuat', 'Selamat datang di ' + CONFIG.APP_NAME,
-    '<p>Halo ' + esc_(u.name) + ',</p><p>Akun Anda telah dibuat' + (accountType_(u) !== ACCOUNT.MEMBER ? ' sebagai <b>' + esc_(accountType_(u) === ACCOUNT.ADMIN ? 'Admin Organisasi' : 'Super Admin') + '</b>' : '') + '. Role Anda di tiap proyek ditentukan oleh Director proyek.</p>' +
+    '<p>Halo ' + esc_(u.name) + ',</p><p>Akun Anda telah dibuat' + (accountType_(u) !== ACCOUNT.MEMBER ? ' sebagai <b>' + esc_(accountLabel_(u)) + '</b>' : '') + '. Role Anda di tiap proyek ditentukan oleh Director proyek.</p>' +
     '<table style="border-collapse:collapse"><tr><td style="padding:4px 12px 4px 0;color:#6b7280">Email</td><td><b>' + esc_(u.email) + '</b></td></tr>' +
     '<tr><td style="padding:4px 12px 4px 0;color:#6b7280">Password sementara</td><td><b style="font-size:18px;letter-spacing:1px">' + esc_(temp) + '</b></td></tr></table>' +
     '<p>Anda akan diminta mengganti password saat login pertama.</p>');
@@ -994,7 +1124,7 @@ function notifyProjectMembers_(actor, before, rec) {
     if (!u || u.active !== 'yes') return;
     sendMail_(u.email, 'Akses proyek berakhir: ' + rec.name, 'Anda tidak lagi menjadi anggota proyek',
       '<p>Halo ' + esc_(u.name) + ',</p><p>' + esc_(actor.name) +
-      (rec.mode === 'personal' ? ' menjadikan proyek berikut sebagai <b>proyek personal</b>, sehingga hanya dapat dilihat olehnya.'
+      (rec.mode === 'personal' ? ' menjadikan proyek berikut sebagai <b>proyek personal</b> miliknya.'
         : ' mengeluarkan Anda dari susunan tim proyek berikut.') + '</p>' +
       itemTable_([['Proyek', rec.name], ['Role Anda sebelumnya', o.role]]));
   });
@@ -1085,11 +1215,12 @@ function dailyReminders() {
   });
 }
 
-/** Trigger mingguan (Senin): setiap Director menerima ringkasan proyek tim yang ia pimpin sebagai Director. */
+/** Trigger mingguan (Senin): Director → proyek tim yang ia pimpin; Manajemen → semua proyek berafiliasi; Super Admin → semua proyek tim. */
 function weeklyDigest() {
   const today = today_();
   const users = indexBy_(readAll_('Users').filter(function (u) { return u.active === 'yes'; }), 'id');
-  const projects = readAll_('Projects').filter(function (p) { return p.mode !== 'personal' && CLOSED.indexOf(p.status) < 0; });
+  const active = readAll_('Projects').filter(function (p) { return CLOSED.indexOf(p.status) < 0; });
+  const projects = active.filter(function (p) { return p.mode !== 'personal'; });
   const ms = readAll_('Milestones'), ts = readAll_('Tasks');
   const byDirector = {};
   projects.forEach(function (p) {
@@ -1099,6 +1230,12 @@ function weeklyDigest() {
   });
   // Super Admin menerima ringkasan SELURUH proyek tim organisasi
   Object.keys(users).filter(function (id) { return isSuper_(users[id]); }).forEach(function (id) { byDirector[id] = projects.slice(); });
+  // Manajemen menerima ringkasan semua proyek berafiliasi + proyek tim yang ia pimpin sendiri
+  Object.keys(users).filter(function (id) { return !isSuper_(users[id]) && isMgmt_(users[id]); }).forEach(function (id) {
+    const own = byDirector[id] || [];
+    const list = active.filter(function (p) { return isOrg_(p) || own.some(function (o) { return o.id === p.id; }); });
+    if (list.length) byDirector[id] = list;
+  });
   Object.keys(byDirector).forEach(function (uid) {
     const list = byDirector[uid];
     let total = 0, late = 0;
@@ -1113,7 +1250,7 @@ function weeklyDigest() {
         '<td style="padding:6px;border-bottom:1px solid #eee;text-align:right">' + fmtMoney_(p.contractValue, p.currency) + '</td>' +
         '<td style="padding:6px;border-bottom:1px solid #eee;color:' + (lateMs ? '#dc2626' : '#059669') + '">' + lateMs + '</td></tr>';
     }).join('');
-    const html = '<p>' + (isSuper_(users[uid]) ? 'Ringkasan seluruh proyek tim organisasi (Anda Super Admin)' : 'Ringkasan proyek tim tempat Anda menjadi Director') + ', per ' + fmtDate_(today) + ':</p>' +
+    const html = '<p>' + (isSuper_(users[uid]) ? 'Ringkasan seluruh proyek tim organisasi (Anda Super Admin)' : isMgmt_(users[uid]) ? 'Ringkasan semua proyek berafiliasi ' + ORGS.join(' & ') + ' (Anda Manajemen)' : 'Ringkasan proyek tim tempat Anda menjadi Director') + ', per ' + fmtDate_(today) + ':</p>' +
       '<p><b>' + list.length + '</b> proyek aktif · Nilai kontrak <b>' + fmtMoney_(total, 'IDR') + '</b> · <b>' + late + '</b> milestone terlambat</p>' +
       '<table style="border-collapse:collapse;width:100%;font-size:13px"><tr style="background:#f3f4f6"><th style="padding:6px;text-align:left">Proyek</th><th style="padding:6px;text-align:left">Status</th><th style="padding:6px;text-align:left">Progres</th><th style="padding:6px;text-align:right">Nilai</th><th style="padding:6px;text-align:left">Terlambat</th></tr>' +
       rows + '</table>';
@@ -1205,6 +1342,8 @@ function safe_(v) {
 function ensureHeaders_(name, sh) {
   const want = SCHEMA[name];
   if (!want || MEMO_['__hdr_' + name]) return;
+  const max = sh.getMaxColumns();
+  if (max < want.length) sh.insertColumnsAfter(max, want.length - max); // sheet lama yang kolom kosongnya sudah dihapus
   const have = sh.getRange(1, 1, 1, want.length).getValues()[0].map(String);
   if (have.join('|') !== want.join('|')) {
     want.forEach(function (h, i) {
