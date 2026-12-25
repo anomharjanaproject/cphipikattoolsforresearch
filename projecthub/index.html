@@ -234,7 +234,7 @@ table.t tr:last-child td{border-bottom:0}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 .form{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .modal:not(.wide) .form{grid-template-columns:1fr}
-.field{display:grid;gap:6px;min-width:0}
+.field{display:grid;gap:6px;min-width:0;align-content:start}
 .field.full{grid-column:1/-1}
 .field > span{font-size:0.7812rem;font-weight:600}
 .field input,.field select,.field textarea{border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:9px 11px;width:100%}
@@ -388,6 +388,17 @@ html.bp-480 .card-h.wrap .btn{flex:1 1 100%;justify-content:center}
 .badge.super .i{width:11px;height:11px}
 .mode-switch.scope{margin-bottom:-8px}
 .mode-switch.scope button.on{color:#7c3aed}
+.badge.org{background:var(--text);color:var(--panel)}
+.stack{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.cellv{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
+.cellv small{flex:1 1 100%;color:var(--muted);font-size:.72rem}
+.cellv .bar{flex:1 1 100%}
+.warn-note{background:var(--warn-soft);color:var(--text);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.warn-note > .i{color:var(--warn)}.warn-note > span:not(.sp){flex:1 1 14rem}.warn-note .sp{flex:0}
+.info-dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;margin:0;font-size:.8125rem}
+.info-dl dt{color:var(--muted)}.info-dl dd{margin:0;font-weight:600;overflow-wrap:anywhere}.info-dl ul{margin:0;padding-left:18px}
+h4.sec{margin:18px 0 8px}
+html.bp-640 table.t td .cellv{justify-content:flex-end;max-width:65%}
 .toast-wrap{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);display:grid;gap:8px;z-index:99}
 .toast{background:var(--text);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:500;box-shadow:var(--shadow-lg);animation:fade .2s}
 .toast.bad{background:var(--bad);color:#fff}
@@ -577,7 +588,7 @@ html.bp-640 #modePill{display:none}
 const API_URL = 'https://script.google.com/macros/s/AKfycbwdRYi7QUrQW0seorQusqDF1LVQKQzhY-bS6W7UbqU8Dob2x8QY5NmOU0b9q-1DDad6/exec';
 
 /* ======================= KONSTANTA ======================= */
-const APP_VERSION = '2026.10.30-9'; // harus sama dengan VERSION di Code.gs
+const APP_VERSION = '2026.12.25-1'; // harus sama dengan VERSION di Code.gs
 const DEMO = !API_URL;
 const PROJECT_STATUS = ['Perencanaan', 'Berjalan', 'Ditunda', 'Selesai', 'Dibatalkan'];
 const WORK_STATUS = ['Belum Mulai', 'Dikerjakan', 'Review', 'Selesai'];
@@ -585,7 +596,11 @@ const CATEGORIES = ['Konsultansi', 'Pengajaran', 'Penelitian', 'Pengabdian', 'Ad
 const PRIORITIES = ['Rendah', 'Sedang', 'Tinggi', 'Mendesak'];
 const ROLES = ['Director', 'Team Lead', 'Admin Proyek', 'Technical Officer']; // role DI DALAM proyek
 const ROLE_CLASS = { 'Director': 'accent', 'Team Lead': 'info', 'Admin Proyek': 'personal', 'Technical Officer': '', 'Super Admin': 'super' };
-const ACCOUNT_LABEL = { 'Super Admin': 'Super Admin', 'Admin': 'Admin Organisasi', 'Anggota': 'Anggota' }; // jenis akun (tingkat organisasi)
+const ACCOUNT_LABEL = { 'Super Admin': 'Super Admin', 'Manajemen': 'Manajemen', 'Admin': 'Admin Organisasi', 'Anggota': 'Anggota' }; // jenis akun (tingkat organisasi)
+const ORGS = ['CPHI', 'PIKAT'];      // afiliasi organisasi yang dipantau; samakan dengan ORGS di Code.gs
+const NO_ORG = 'Tanpa Afiliasi';
+const REWARD_SCHEMES = ['Honor (uang)', 'Kredit publikasi / kepenulisan', 'Honor dan kredit publikasi', 'Tanpa honor (sukarela)', 'Lainnya'];
+const PAY_STATUS = ['Belum dibayar', 'Dibayar sebagian', 'Lunas'];
 const CURRENCIES = ['IDR', 'USD', 'EUR', 'AUD', 'SGD'];
 const AV_COLORS = ['#4f46e5', '#0891b2', '#059669', '#d97706', '#db2777', '#7c3aed', '#2563eb', '#dc2626'];
 
@@ -632,7 +647,9 @@ const VIEWS = {
   kanban: { label: 'Kanban', icon: 'kanban', render: viewKanban, after: bindKanban },
   timeline: { label: 'Timeline', icon: 'timeline', render: viewTimeline },
   mine: { label: 'Tugas Saya', icon: 'check', render: viewMine, global: true },
+  monitor: { label: 'Peta Kesibukan', mgmtLabel: 'Monitoring', icon: 'eye', render: viewMonitor, global: true },
   timesheet: { label: 'Timesheet', icon: 'clock', render: viewTimesheet, global: true },
+  rewards: { label: 'Honor Saya', icon: 'wallet', render: viewRewards, global: true, rewards: true },
   workload: { label: 'Beban Kerja Tim', icon: 'bars', render: viewWorkload, global: true, lead: true },
   finance: { label: 'Keuangan', icon: 'wallet', render: viewFinance, global: true, finance: true },
   team: { label: 'Tim & Akses', icon: 'users', render: viewTeam, admin: true, global: true }
@@ -646,13 +663,14 @@ const store = {
 let TOKEN = store.get('ph_token');
 const state = {
   me: null, users: [], projects: [], milestones: [], deliverables: [], tasks: [], activity: [],
-  timesheets: [], finance: [], projectFinance: [],
+  timesheets: [], finance: [], projectFinance: [], myRewards: [], org: null,
+  mon: { tab: '', q: '', org: '', status: 'aktif', load: '', pay: '' }, orgId: null, orgTab: 'team', orgUid: null,
   cal: { y: new Date().getFullYear(), m: new Date().getMonth(), sel: '', mine: false, types: { milestone: true, deliverable: true, task: true, project: true } },
   ts: { week: '' }, wl: { range: 'week' }, fin: { tab: 'projects' }, finDetail: null,
   mode: store.get('ph_mode') || 'team',
   scope: store.get('ph_scope') || 'all', // Super Admin: 'all' = semua proyek organisasi, 'mine' = yang diikuti
   view: store.get('ph_view') || 'dashboard',
-  filters: { q: '', status: '', category: '', kanbanProject: '', kanbanPerson: '' },
+  filters: { q: '', status: '', category: '', aff: '', kanbanProject: '', kanbanPerson: '' },
   detail: null, detailTab: 'milestones'
 };
 
@@ -689,10 +707,13 @@ const isSuperRole = r => r === 'Super Admin' || r === 'Director'; // 'Director' 
 const isAdminRole = r => isSuperRole(r) || r === 'Admin';           // boleh mengurus akun
 const isAdmin = () => !!state.me && isAdminRole(state.me.role);
 const isSuper = () => !!state.me && isSuperRole(state.me.role);
-const accountType = u => isSuperRole(u && u.role) ? 'Super Admin' : (u && u.role === 'Admin') ? 'Admin' : 'Anggota';
-const accountBadge = u => { const t = accountType(u); return `<span class="badge ${t === 'Super Admin' ? 'super' : t === 'Admin' ? 'accent' : ''}">${t === 'Super Admin' ? ic('key') + ' ' : ''}${ACCOUNT_LABEL[t]}</span>`; };
-const accountOptions = () => (isSuper() ? ['Anggota', 'Admin', 'Super Admin'] : ['Anggota', 'Admin']).map(v => ({ value: v, label: ACCOUNT_LABEL[v] }));
-const viewAllowed = v => (!v.admin || isAdmin()) && (!v.lead || isLead()) && (!v.finance || isFinanceUser());
+const isMgmt = () => !!state.me && (isSuper() || state.me.role === 'Manajemen'); // memonitor semua proyek berafiliasi + reward
+const accountType = u => isSuperRole(u && u.role) ? 'Super Admin' : u && ['Manajemen', 'Admin'].includes(u.role) ? u.role : 'Anggota';
+const isProtectedAcc = u => ['Super Admin', 'Manajemen'].includes(accountType(u)); // hanya Super Admin yang boleh mengubah
+const accountBadge = u => { const t = accountType(u); return `<span class="badge ${t === 'Super Admin' ? 'super' : t === 'Admin' ? 'accent' : t === 'Manajemen' ? 'info' : ''}">${t === 'Super Admin' ? ic('key') + ' ' : ''}${ACCOUNT_LABEL[t]}</span>`; };
+const accountOptions = () => (isSuper() ? ['Anggota', 'Manajemen', 'Admin', 'Super Admin'] : ['Anggota', 'Admin']).map(v => ({ value: v, label: ACCOUNT_LABEL[v] }));
+const viewAllowed = v => (!v.admin || isAdmin()) && (!v.lead || isLead()) && (!v.finance || isFinanceUser()) && (!v.rewards || (state.myRewards || []).length > 0);
+const viewLabel = v => v.mgmtLabel && isMgmt() ? v.mgmtLabel : v.label;
 const pendingUsers = () => isAdmin() ? state.users.filter(u => u.active === 'pending') : [];
 const teamOf = p => (p && Array.isArray(p.team)) ? p.team : [];
 const roleOf = (p, uid) => (teamOf(p).find(m => m.userId === uid) || {}).role || null;
@@ -734,14 +755,14 @@ function prioBadge(p) {
   const c = { 'Rendah': 'var(--muted)', 'Sedang': 'var(--info)', 'Tinggi': 'var(--warn)', 'Mendesak': 'var(--bad)' }[p] || 'var(--muted)';
   return `<span class="prio" style="color:${c}">${esc(p || 'Sedang')}</span>`;
 }
-function progress(pid) {
-  const ms = state.milestones.filter(m => m.projectId === pid);
+function progress(pid, src = state) {
+  const ms = src.milestones.filter(m => m.projectId === pid);
   if (ms.length) {
     const w = ms.reduce((a, m) => a + (+m.weight || 0), 0);
     const done = ms.filter(m => m.status === 'Selesai');
     return w > 0 ? Math.round(done.reduce((a, m) => a + (+m.weight || 0), 0) / w * 100) : Math.round(done.length / ms.length * 100);
   }
-  const ts = state.tasks.filter(t => t.projectId === pid);
+  const ts = src.tasks.filter(t => t.projectId === pid);
   return ts.length ? Math.round(ts.filter(t => t.status === 'Selesai').length / ts.length * 100) : 0;
 }
 function progressBar(v) { return `<div class="bar ${v >= 100 ? 'ok' : ''}"><i style="width:${Math.min(100, v)}%"></i></div>`; }
@@ -780,7 +801,7 @@ const WRITE_ACTIONS = /^(save|delete)|^(changePassword|resetPassword)$/;
 async function api(action, payload = {}, opt = {}) {
   if (!opt.silent) busy(true);
   try {
-    if (DEMO) { await new Promise(r => setTimeout(r, 120)); return demoApi(action, JSON.parse(JSON.stringify(payload))); }
+    if (DEMO) { await new Promise(r => setTimeout(r, 120)); const d = demoApi(action, JSON.parse(JSON.stringify(payload))); if (WRITE_ACTIONS.test(action)) markOrgStale(); return d; }
     let res;
     try {
       res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: TOKEN, payload }) });
@@ -795,7 +816,7 @@ async function api(action, payload = {}, opt = {}) {
     }
     checkVersion(j.version);
     if (!j.ok) { if (j.code === 'AUTH' && TOKEN) signOut(true); const er = new Error(j.error || 'Terjadi kesalahan.'); er.code = j.code; throw er; }
-    if (WRITE_ACTIONS.test(action)) afterWrite(j.rev);
+    if (WRITE_ACTIONS.test(action)) { afterWrite(j.rev); markOrgStale(); }
     return j.data;
   } finally { if (!opt.silent) busy(false); }
 }
@@ -805,6 +826,10 @@ async function api(action, payload = {}, opt = {}) {
  * dan memuat ulang data hanya jika nomornya berubah. Tab lain di browser yang sama
  * diberi tahu seketika lewat BroadcastChannel.
  * =========================================================== */
+/* Data Monitoring dihitung di server, jadi perlu dimuat ulang setelah kita sendiri menyimpan sesuatu. */
+let orgStale = false, orgTimer = 0;
+function markOrgStale() { orgStale = true; if (state.view === 'monitor' || state.view === 'rewards') reloadOrg(); }
+function reloadOrg() { if (!orgStale) return; clearTimeout(orgTimer); orgTimer = setTimeout(() => autoSync(true), 400); }
 const SYNC_SECONDS = 15;
 let knownRev = null, lastLoad = 0, syncing = false, syncPending = false;
 const bc = (() => { try { return new BroadcastChannel('projecthub-sync'); } catch (e) { return null; } })();
@@ -812,7 +837,7 @@ if (bc) bc.onmessage = e => { if (e.data && e.data.type === 'changed' && e.data.
 
 async function load(opt = {}) {
   const d = await api('bootstrap', {}, opt);
-  Object.assign(state, d);
+  Object.assign(state, d); orgStale = false;
   knownRev = d.rev ?? knownRev; lastLoad = Date.now();
   saveCache();
   syncLabel();
@@ -872,7 +897,7 @@ async function autoSync(force) {
   if (!TOKEN || $('#app').hidden || syncing) return;
   if (busyEditing()) { syncPending = true; return; }
   syncing = true; syncLabel('sync');
-  try { await load({ silent: true }); syncPending = false; showError(null); render(); refreshDetail(); refreshFin(); }
+  try { await load({ silent: true }); syncPending = false; showError(null); render(); refreshDetail(); refreshFin(); refreshOrg(); }
   catch (e) { syncLabel('offline'); if (e.code !== 'AUTH') showError('Gagal memuat data dari server: ' + e.message); }
   finally { syncing = false; }
 }
@@ -899,7 +924,7 @@ window.addEventListener('pageshow', e => { if (e.persisted) checkRev(); });
 setInterval(checkRev, SYNC_SECONDS * 1000);
 
 /* Cache lokal: aplikasi langsung tampil saat dibuka, lalu diperbarui di latar belakang. */
-const CACHE_KEYS = ['me', 'users', 'projects', 'milestones', 'deliverables', 'tasks', 'activity', 'timesheets', 'finance', 'projectFinance'];
+const CACHE_KEYS = ['me', 'users', 'projects', 'milestones', 'deliverables', 'tasks', 'activity', 'timesheets', 'finance', 'projectFinance', 'myRewards', 'org'];
 function saveCache() {
   if (DEMO || !state.me) return;
   const data = {}; CACHE_KEYS.forEach(k => data[k] = state[k]);
@@ -1072,14 +1097,16 @@ function welcome() {
     ['folder', 'Buat proyek & susun tim', 'Siapa pun bisa membuat proyek tim. Pembuatnya otomatis menjadi Director, lalu menentukan role setiap anggota: Director, Team Lead, Admin Proyek, atau Technical Officer.'],
     ['users', 'Role berbeda di tiap proyek', 'Anda bisa menjadi Director di satu proyek, Team Lead di proyek lain, dan Technical Officer di proyek berikutnya. Role Anda tampil di setiap kartu proyek.'],
     ['check', 'Tugas Saya & pengingat', 'Semua milestone, deliverable, dan tugas yang menjadi tanggung jawab Anda terkumpul di satu tempat, dengan pengingat email H-7, H-3, dan H-1.'],
-    ['calendar', 'Mode Personal', 'Catat mengajar, riset, publikasi, dan pengabdian. Hanya Anda yang dapat melihatnya, dan bisa dipindah ke Mode Tim kapan saja.']];
-  if (isSuper()) steps.unshift(['key', 'Anda Super Admin', 'Anda dapat melihat dan mengelola semua proyek tim di organisasi (proyek personal orang lain tetap privat), menyetujui pendaftar, dan menunjuk Super Admin lain. Gunakan pilihan "Semua proyek / Yang saya ikuti" di menu samping.']);
+    ['calendar', 'Mode Personal', 'Catat mengajar, riset, publikasi, dan pengabdian yang Anda kerjakan sendiri. Bisa dipindah ke Mode Tim kapan saja.'],
+    ['eye', 'Afiliasi menentukan siapa yang melihat', `Proyek berafiliasi ${ORGS.join('/')} terlihat oleh manajemen dan tim lain di ${isMgmt() ? 'Monitoring' : 'Peta Kesibukan'}, tanpa nilai kontrak dan reward untuk anggota biasa. Proyek tanpa afiliasi tetap tertutup.`]];
+  if (!isSuper() && isMgmt()) steps.unshift(['eye', 'Anda Manajemen', `Menu Monitoring menampilkan semua proyek ${ORGS.join(' dan ')}: siapa terlibat, durasi, tugas, luaran, partner, dan reward. Anda melihat tanpa mengubah isinya.`]);
+  if (isSuper()) steps.unshift(['key', 'Anda Super Admin', 'Anda dapat melihat dan mengelola semua proyek tim di organisasi (proyek personal tanpa afiliasi milik orang lain tetap privat), menyetujui pendaftar, dan menunjuk Super Admin lain. Gunakan pilihan "Semua proyek / Yang saya ikuti" di menu samping.']);
   else if (admin) steps.unshift(['key', 'Anda Admin Organisasi', 'Setujui pendaftar dan kelola akun di menu Tim & Akses. Status ini tidak memberi akses otomatis ke proyek orang lain.']);
   return openModal(`Selamat datang, ${first}!`, `
     <p style="margin:0 0 14px" class="muted">Berikut cara kerja ProjectHub:</p>
     <div class="wsteps">${steps.map(([i, t, d]) => `<div class="wstep"><span class="num">${ic(i)}</span><div><b>${t}</b><span>${d}</span></div></div>`).join('')}</div>
     <div class="form-actions"><span class="sp"></span><button class="btn ghost" data-act="close-modal">Nanti saja</button>
-    <button class="btn primary" data-act="welcome-go" data-view="${admin && pendingUsers().length ? 'team' : 'projects'}">${admin && pendingUsers().length ? 'Lihat pendaftar' : 'Mulai'}</button></div>`);
+    <button class="btn primary" data-act="welcome-go" data-view="${admin && pendingUsers().length ? 'team' : isMgmt() ? 'monitor' : 'projects'}">${admin && pendingUsers().length ? 'Lihat pendaftar' : 'Mulai'}</button></div>`);
 }
 
 /* ======================= RENDER ======================= */
@@ -1098,9 +1125,9 @@ function render() {
   });
   const lateMine = dueItems(state.projects).filter(i => i.owner === me.id && i.due && daysTo(i.due) < 0).length;
   $('#nav').innerHTML = Object.entries(VIEWS).filter(([, v]) => viewAllowed(v)).map(([k, v]) =>
-    `<button data-act="nav" data-view="${k}" class="${state.view === k ? 'on' : ''}" ${state.view === k ? 'aria-current="page"' : ''}>${ic(v.icon)}<span>${v.label}</span>${k === 'mine' && lateMine ? `<span class="count">${lateMine}</span>` : ''}${k === 'team' && pendingUsers().length ? `<span class="count" title="Menunggu persetujuan">${pendingUsers().length}</span>` : ''}</button>`).join('');
+    `<button data-act="nav" data-view="${k}" class="${state.view === k ? 'on' : ''}" ${state.view === k ? 'aria-current="page"' : ''}>${ic(v.icon)}<span>${viewLabel(v)}</span>${k === 'mine' && lateMine ? `<span class="count">${lateMine}</span>` : ''}${k === 'team' && pendingUsers().length ? `<span class="count" title="Menunggu persetujuan">${pendingUsers().length}</span>` : ''}</button>`).join('');
   const v = VIEWS[state.view];
-  $('#viewTitle').textContent = v.label;
+  $('#viewTitle').textContent = viewLabel(v);
   if (!viewAllowed(v)) { state.view = 'dashboard'; return render(); }
   const perMode = !v.global;
   document.body.dataset.mode = perMode ? state.mode : '';
@@ -1114,7 +1141,7 @@ function render() {
   $('#bottomNav').innerHTML = bn.map(([k, i, l]) => `<button data-act="nav" data-view="${k}" class="${state.view === k ? 'on' : ''}" ${state.view === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span>${k === 'mine' && lateMine ? `<span class="count" aria-label="${lateMine} terlambat">${lateMine}</span>` : ''}</button>`).join('')
     + `<button data-act="toggle-menu" aria-controls="sidebar" aria-label="Menu lainnya">${ic('menu')}<span>Lainnya</span>${pendingUsers().length ? `<span class="count">${pendingUsers().length}</span>` : ''}</button>`;
   $('#modePill').innerHTML = state.mode === 'team'
-    ? `${ic('users')}Mode Tim<span>&nbsp;· dilihat anggota proyek</span>` : `${ic('key')}Mode Personal<span>&nbsp;· hanya Anda</span>`;
+    ? `${ic('users')}Mode Tim<span>&nbsp;· dikerjakan bersama</span>` : `${ic('key')}Mode Personal<span>&nbsp;· dikerjakan sendiri</span>`;
   $('#view').innerHTML = v.render();
   if (v.after) v.after();
   store.set('ph_view', state.view); store.set('ph_mode', state.mode);
@@ -1147,7 +1174,7 @@ function viewDashboard() {
   const maxS = Math.max(1, ...statusCount.map(x => x[1])), maxC = Math.max(1, ...catCount.map(x => x[1]));
   const actAll = state.activity.filter(a => !a.projectId || pidSet().has(a.projectId)), acts = actAll.slice(0, 5);
 
-  return `${otherModeHint()}
+  return `${affNote()}${otherModeHint()}
   <div class="kpis">
     <div class="card kpi"><div class="lbl">${ic('folder')}Proyek aktif</div><div class="val">${active.length}</div><div class="sub">${ps.filter(p => p.status === 'Selesai').length} selesai · ${ps.length} total</div></div>
     ${kpi4}
@@ -1214,11 +1241,12 @@ function itemRow(i) {
 function viewProjects() {
   const f = state.filters;
   const canNew = true; // siapa pun bisa membuat proyek; pembuatnya otomatis Director
-  return `${otherModeHint()}
+  return `${affNote()}${otherModeHint()}
   <div class="toolbar">
     <input type="search" placeholder="Cari nama, kode, klien…" value="${esc(f.q)}" data-filter="q">
     <select data-filter="status"><option value="">Semua status</option>${PROJECT_STATUS.map(s => `<option ${f.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
     <select data-filter="category"><option value="">Semua kategori</option>${CATEGORIES.map(s => `<option ${f.category === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
+    <select data-filter="aff" aria-label="Filter afiliasi"><option value="">Semua afiliasi</option>${[...ORGS, NO_ORG].map(s => `<option ${f.aff === s ? 'selected' : ''}>${s}</option>`).join('')}<option value="-" ${f.aff === '-' ? 'selected' : ''}>Belum diisi</option></select>
     <span class="sp"></span>
     ${canNew ? `<button class="btn primary" data-act="new-project" style="background:${state.mode === 'team' ? 'var(--accent)' : 'var(--personal)'};border-color:transparent">${ic('plus')}${state.mode === 'team' ? 'Proyek tim baru' : 'Proyek personal baru'}</button>` : ''}
   </div>
@@ -1226,8 +1254,8 @@ function viewProjects() {
 }
 function projectCards() {
   const f = state.filters, q = f.q.toLowerCase();
-  const list = P().filter(p => (!f.status || p.status === f.status) && (!f.category || p.category === f.category) &&
-    (!q || [p.name, p.code, p.client].join(' ').toLowerCase().includes(q)))
+  const list = P().filter(p => (!f.status || p.status === f.status) && (!f.category || p.category === f.category) && (!f.aff || (f.aff === '-' ? !p.affiliation : split(p.affiliation).includes(f.aff))) &&
+    (!q || [p.name, p.code, p.client, p.partners].join(' ').toLowerCase().includes(q)))
     .sort((a, b) => (isClosed(a.status) - isClosed(b.status)) || (a.endDate || '9').localeCompare(b.endDate || '9'));
   if (!list.length) return `<div class="card empty">${P().length ? 'Tidak ada proyek yang cocok dengan filter.' : (state.mode === 'team' ? 'Belum ada proyek tim yang Anda ikuti. Klik “Proyek baru” untuk membuat proyek (Anda otomatis menjadi Director), atau tunggu ditambahkan oleh Director proyek lain.' : 'Belum ada proyek personal. Catat mata kuliah, riset, atau kegiatan pengabdian Anda di sini.')}</div>`;
   return `<div class="pgrid">${list.map(p => {
@@ -1235,7 +1263,7 @@ function projectCards() {
     const openT = state.tasks.filter(t => t.projectId === p.id && !isClosed(t.status)).length;
     return `<div class="card pcard" data-act="open-project" data-id="${p.id}">
       <div class="top">${p.code ? `<span class="badge">${esc(p.code)}</span>` : ''}<span class="badge accent">${esc(p.category || '—')}</span><span class="sp"></span>${p.docLink ? `<a href="${esc(p.docLink)}" target="_blank" rel="noopener" class="icon-btn doc-mini" title="Buka dokumen proyek" aria-label="Buka dokumen proyek ${esc(p.name)}" onclick="event.stopPropagation()">${ic('link')}</a>` : ''}${statusBadge(p.status)}</div>
-      <div><h4>${esc(p.name)}</h4>${p.mode === 'team' ? `<div style="margin-top:4px"><span class="muted small">Peran Anda:</span> ${myRoleBadge(p)}</div>` : ''}<div class="muted small" style="margin-top:2px">${esc(p.client || '—')}</div></div>
+      <div><h4>${esc(p.name)}</h4>${p.mode === 'team' ? `<div style="margin-top:4px"><span class="muted small">Peran Anda:</span> ${myRoleBadge(p)}</div>` : ''}<div class="muted small" style="margin-top:2px">${esc(p.client || '—')}</div><div class="fpills" style="margin-top:6px">${affBadge(p)}</div></div>
       <div><div class="row" style="margin-bottom:6px"><span class="muted">Progres</span><b class="mono">${v}%</b></div>${progressBar(v)}</div>
       <div class="row"><span>${ic('calendar', 'small')} ${fmtDate(p.endDate)}</span>${isClosed(p.status) ? '' : dueBadge(p.endDate, p.status)}</div>
       <div class="row"><div class="avatars">${ppl.slice(0, 5).map(u => avatar(u.id, 26)).join('')}</div><span class="muted">${openT} tugas terbuka</span>${p.canSeeValue && +p.contractValue ? `<b class="mono">${fmtCompact(+p.contractValue, p.currency)}</b>` : ''}</div>
@@ -1288,7 +1316,7 @@ function detailHtml(p) {
   if (p.mode === 'team') tabs.push(['team', 'users', 'Tim', people(p).length]);
   return `
   <div class="dhead">
-    <div class="toolbar">${p.code ? `<span class="badge">${esc(p.code)}</span>` : ''}<span class="badge accent">${esc(p.category || '—')}</span><span class="badge ${p.mode === 'team' ? 'accent' : 'personal'}">${p.mode === 'team' ? ic('users') + ' Proyek tim' : ic('key') + ' Personal'}</span>${statusBadge(p.status)}<span class="sp"></span><button class="btn" data-act="ts-new" data-project="${p.id}">${ic('clock')}Catat jam</button>${man ? `<button class="btn" data-act="fin-open" data-id="${p.id}">${ic('wallet')}Keuangan</button>` : ''}${man ? `<button class="btn" data-act="edit-project" data-id="${p.id}">${ic('edit')}Edit</button>` : ''}</div>
+    <div class="toolbar">${p.code ? `<span class="badge">${esc(p.code)}</span>` : ''}<span class="badge accent">${esc(p.category || '—')}</span><span class="badge ${p.mode === 'team' ? 'accent' : 'personal'}">${p.mode === 'team' ? ic('users') + ' Proyek tim' : ic('key') + ' Personal'}</span>${affBadge(p)}${statusBadge(p.status)}<span class="sp"></span><button class="btn" data-act="ts-new" data-project="${p.id}">${ic('clock')}Catat jam</button>${man ? `<button class="btn" data-act="fin-open" data-id="${p.id}">${ic('wallet')}Keuangan</button>` : ''}${man ? `<button class="btn" data-act="edit-project" data-id="${p.id}">${ic('edit')}Edit</button>` : ''}</div>
     <div><h2>${esc(p.name)}</h2><div class="muted">${esc(p.client || '')}</div>
     ${p.mode === 'team' ? `<div class="muted small" style="margin-top:6px">Director: ${teamOf(p).filter(m => m.role === 'Director').map(m => esc(userName(m.userId))).join(', ') || '—'}${teamOf(p).some(m => m.role === 'Team Lead') ? ' · Team Lead: ' + teamOf(p).filter(m => m.role === 'Team Lead').map(m => esc(userName(m.userId))).join(', ') : ''}</div>` : ''}</div>
     <div class="meta">
@@ -1297,6 +1325,7 @@ function detailHtml(p) {
       <div><span>Nilai kontrak</span><b class="mono">${p.canSeeValue ? fmtMoney(p.contractValue, p.currency) : '<span class="muted">Terbatas</span>'}</b></div>
       <div><span>Progres ${v}%</span><div style="margin-top:7px">${progressBar(v)}</div></div>
     </div>
+    ${infoRows(p, p.canSeeValue)}
     ${p.docLink ? `<a class="doc-link" href="${esc(p.docLink)}" target="_blank" rel="noopener">${ic('link')}<span><b>Dokumen proyek</b><small>${esc(p.docLink.replace(/^https?:\/\//, '').slice(0, 70))}</small></span>${ic('chevR')}</a>`
       : (canManage(p) ? `<button class="doc-link empty-link" data-act="edit-project" data-id="${p.id}">${ic('link')}<span><b>Tambahkan link dokumen proyek</b><small>Folder Drive, OneDrive, SharePoint, dll.</small></span></button>` : '')}
     ${p.description ? `<p style="margin:0;white-space:pre-wrap">${esc(p.description)}</p>` : ''}
@@ -1410,10 +1439,10 @@ function viewTeam() {
   const pendCard = pend.length ? `<div class="card" style="border-color:var(--warn)"><div class="card-h"><h3>Menunggu persetujuan</h3><span class="badge warn">${pend.length}</span><span class="sp"></span><span class="muted small">Email pendaftar sudah terverifikasi</span></div>
     <div class="list">${pend.map(u => `<div class="li" style="cursor:default">${avatar(u.id, 32)}<div class="main"><b>${esc(u.name)}</b><span>${esc(u.email)}${u.createdAt ? ' · mendaftar ' + esc(u.createdAt) : ''}</span></div>
       <button class="btn ghost danger" data-act="reject-user" data-id="${u.id}">Tolak</button><button class="btn primary" data-act="approve-user" data-id="${u.id}">${ic('check')}Setujui</button></div>`).join('')}</div></div>` : '';
-  const order = { 'Super Admin': 0, 'Admin': 1, 'Anggota': 2 };
+  const order = { 'Super Admin': 0, 'Manajemen': 1, 'Admin': 2, 'Anggota': 3 };
   const rows = state.users.filter(u => u.active !== 'pending').sort((a, b) => order[accountType(a)] - order[accountType(b)] || a.name.localeCompare(b.name));
   const shared = state.projects.filter(p => p.mode === 'team' && !isClosed(p.status));
-  const canTouch = u => isSuper() || !isSuperRole(u.role);
+  const canTouch = u => isSuper() || !isProtectedAcc(u);
   return `
   ${pendCard}
   <div class="toolbar"><span class="muted">Anggota bisa mendaftar sendiri lewat halaman <b>Daftar</b>, atau Anda tambahkan langsung. Role di proyek (Director / Team Lead / Admin Proyek / Technical Officer) diatur <b>per proyek</b> oleh Director proyek.</span><span class="sp"></span><button class="btn primary" data-act="new-user">${ic('plus')}Akun</button></div>
@@ -1421,7 +1450,7 @@ function viewTeam() {
   ${rows.map(u => {
     const roles = {}; shared.forEach(p => { const r = roleOf(p, u.id); if (r) roles[r] = (roles[r] || 0) + 1; });
     const open = state.tasks.filter(t => t.assigneeId === u.id && !isClosed(t.status)).length;
-    return `<tr ${canTouch(u) ? `data-act="edit-user" data-id="${u.id}"` : 'title="Akun Super Admin hanya dapat diubah oleh Super Admin"'}><td><span style="display:inline-flex;gap:10px;align-items:center">${avatar(u.id, 30)}<span><b>${esc(u.name)}${u.id === state.me.id ? ' (Anda)' : ''}</b><div class="muted small">${esc(u.email)}</div></span></span></td>
+    return `<tr ${canTouch(u) ? `data-act="edit-user" data-id="${u.id}"` : 'title="Akun Super Admin dan Manajemen hanya dapat diubah oleh Super Admin"'}><td><span style="display:inline-flex;gap:10px;align-items:center">${avatar(u.id, 30)}<span><b>${esc(u.name)}${u.id === state.me.id ? ' (Anda)' : ''}</b><div class="muted small">${esc(u.email)}</div></span></span></td>
       <td>${accountBadge(u)}</td>
       <td>${u.active === 'no' ? '<span class="badge bad">Nonaktif</span>' : '<span class="badge ok">Aktif</span>'}${u.mustChange === 'yes' ? ' <span class="badge warn" title="Belum mengganti password sementara">Belum login</span>' : ''}</td>
       <td>${ROLES.filter(r => roles[r]).map(r => `${roleBadge(r)} <span class="mono small">×${roles[r]}</span>`).join(' ') || '<span class="muted small">—</span>'}</td>
@@ -1429,19 +1458,22 @@ function viewTeam() {
       <td>${canTouch(u) ? `<button class="btn ghost" data-act="reset-pw" data-id="${u.id}" title="Reset password" aria-label="Reset password ${esc(u.name)}">${ic('key')}</button>` : ''}</td></tr>`;
   }).join('')}</tbody></table></div>
   <div class="card"><div class="card-h"><h3>Tingkat organisasi (jenis akun)</h3></div><div class="table-wrap"><table class="t">
-    <thead><tr><th>Fitur</th><th>Super Admin</th><th>Admin Organisasi</th><th>Anggota</th></tr></thead><tbody>
-    <tr><td>Melihat &amp; mengelola SEMUA proyek tim (walau bukan anggota)</td><td>✅ setara Director</td><td>—</td><td>—</td></tr>
-    <tr><td>Melihat proyek personal orang lain</td><td>—</td><td>—</td><td>—</td></tr>
-    <tr><td>Beban kerja &amp; keuangan seluruh proyek tim</td><td>✅</td><td>—</td><td>—</td></tr>
-    <tr><td>Menyetujui pendaftar, menambah/menonaktifkan akun, reset password</td><td>✅</td><td>✅ kecuali akun Super Admin</td><td>—</td></tr>
-    <tr><td>Menunjuk / mencabut Super Admin</td><td>✅</td><td>—</td><td>—</td></tr>
-    <tr><td>Ringkasan mingguan via email</td><td>Semua proyek tim</td><td colspan="2">Proyek tempat ia menjadi Director</td></tr>
-    <tr><td>Membuat proyek baru</td><td colspan="3">Semua akun. Pembuatnya otomatis menjadi Director proyek tersebut.</td></tr>
+    <thead><tr><th>Fitur</th><th>Super Admin</th><th>Manajemen</th><th>Admin Organisasi</th><th>Anggota</th></tr></thead><tbody>
+    <tr><td>Melihat semua proyek berafiliasi ${ORGS.join('/')}: tim, durasi, tugas, progres, luaran, partner</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
+    <tr><td>Melihat nilai kontrak &amp; reward semua proyek berafiliasi, ekspor Monitoring</td><td>✅</td><td>✅</td><td>—</td><td>—</td></tr>
+    <tr><td>Mengelola SEMUA proyek tim (walau bukan anggota)</td><td>✅ setara Director</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Melihat proyek personal tanpa afiliasi milik orang lain</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Melepas afiliasi proyek</td><td>✅</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Melihat honor milik sendiri</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
+    <tr><td>Menyetujui pendaftar, menambah/menonaktifkan akun, reset password</td><td>✅</td><td>—</td><td>✅ kecuali Super Admin &amp; Manajemen</td><td>—</td></tr>
+    <tr><td>Menunjuk / mencabut Super Admin &amp; Manajemen</td><td>✅</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Ringkasan mingguan via email</td><td>Semua proyek tim</td><td>Semua proyek berafiliasi</td><td colspan="2">Proyek tempat ia menjadi Director</td></tr>
+    <tr><td>Membuat proyek baru</td><td colspan="4">Semua akun. Pembuatnya otomatis menjadi Director proyek tersebut.</td></tr>
   </tbody></table></div><div class="card-b muted small">Pemilik aplikasi (email yang menjalankan Apps Script) selalu Super Admin.</div></div>
   <div class="card"><div class="card-h"><h3>Tingkat proyek (berbeda di tiap proyek)</h3></div><div class="table-wrap"><table class="t">
     <thead><tr><th>Fitur</th><th>Director</th><th>Team Lead</th><th>Admin Proyek</th><th>Technical Officer</th></tr></thead><tbody>
     <tr><td>Melihat proyek &amp; semua tugasnya</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
-    <tr><td>Melihat nilai kontrak &amp; keuangan</td><td>✅</td><td>✅</td><td>✅</td><td>—</td></tr>
+    <tr><td>Melihat nilai kontrak &amp; reward seluruh tim proyek</td><td>✅</td><td>✅</td><td>✅</td><td>—</td></tr>
     <tr><td>Mengelola honor, pajak, institutional fee &amp; ekspor Excel</td><td>✅</td><td>✅</td><td>✅</td><td>—</td></tr>
     <tr><td>Mengubah nilai kontrak</td><td>✅</td><td>—</td><td>—</td><td>—</td></tr>
     <tr><td>Mengatur susunan tim &amp; role, jenis proyek, hapus proyek</td><td>✅</td><td>—</td><td>—</td><td>—</td></tr>
@@ -1677,9 +1709,9 @@ function finCalc(r) {
     don = g * (+r.donationPct || 0) / 100, oth = +r.otherDeduction || 0, ded = tax + inst + don + oth;
   return { gross: g, tax, inst, don, oth, ded, net: g - ded };
 }
-function projFin(p) {
-  const s = state.projectFinance.find(x => x.id === p.id) || {}, value = +p.contractValue || 0;
-  const rows = state.finance.filter(f => f.projectId === p.id);
+function projFin(p, src = state) {
+  const s = src.projectFinance.find(x => x.id === p.id) || {}, value = +p.contractValue || 0;
+  const rows = src.finance.filter(f => f.projectId === p.id);
   const tot = rows.map(finCalc).reduce((a, c) => { Object.keys(c).forEach(k => a[k] = (a[k] || 0) + c[k]); return a; }, { gross: 0, tax: 0, inst: 0, don: 0, oth: 0, ded: 0, net: 0 });
   const cTax = value * (+s.contractTaxPct || 0) / 100, pInst = value * (+s.instFeePct || 0) / 100, other = +s.otherCosts || 0;
   return Object.assign({ s, value, rows, cTax, pInst, other, cur: p.currency || 'IDR', margin: value - cTax - pInst - other - tot.gross }, tot);
@@ -1753,45 +1785,53 @@ function finDetailHtml(p) {
     <button class="btn" data-act="fin-export" data-id="${p.id}">${ic('download')}Ekspor Excel</button>
     <button class="btn primary" data-act="fin-new" data-id="${p.id}">${ic('plus')}Personel</button>
   </div>
-  <div class="card table-wrap" style="margin-top:12px">${f.rows.length ? `<table class="t"><thead><tr><th>Personel</th><th>Basis</th><th>Bruto</th><th>Potongan</th><th>Diterima (neto)</th></tr></thead><tbody>${f.rows.map(r => { const c = finCalc(r); return `
+  <div class="card table-wrap" style="margin-top:12px">${f.rows.length ? `<table class="t"><thead><tr><th>Personel</th><th>Basis</th><th>Bruto</th><th>Potongan</th><th>Diterima (neto)</th><th>Pembayaran</th></tr></thead><tbody>${f.rows.map(r => { const c = finCalc(r); return `
     <tr data-act="fin-edit" data-id="${r.id}"><td><b>${esc(r.userId ? userName(r.userId) : r.name)}</b><div class="muted small">${esc(r.position || (r.userId ? roleOf(p, r.userId) || '' : 'Eksternal'))}</div></td>
     <td class="small">${esc(r.basis || 'Paket')} · ${fmtMoney(r.rate, cur)} × ${(+r.qty || 0).toLocaleString('id-ID')}</td><td class="mono">${fmtMoney(c.gross, cur)}</td>
-    <td class="mono" title="Pajak ${fmtMoney(c.tax, cur)} · Inst. fee ${fmtMoney(c.inst, cur)} · Sumbangan ${fmtMoney(c.don, cur)} · Lainnya ${fmtMoney(c.oth, cur)}">${fmtMoney(c.ded, cur)}</td><td class="mono"><b>${fmtMoney(c.net, cur)}</b></td></tr>`; }).join('')}
-    <tr class="tot"><td><b>Total</b></td><td></td><td class="mono"><b>${fmtMoney(f.gross, cur)}</b></td><td class="mono"><b>${fmtMoney(f.ded, cur)}</b></td><td class="mono"><b>${fmtMoney(f.net, cur)}</b></td></tr></tbody></table>`
+    <td class="mono" title="Pajak ${fmtMoney(c.tax, cur)} · Inst. fee ${fmtMoney(c.inst, cur)} · Sumbangan ${fmtMoney(c.don, cur)} · Lainnya ${fmtMoney(c.oth, cur)}">${fmtMoney(c.ded, cur)}</td><td class="mono"><b>${fmtMoney(c.net, cur)}</b></td><td><span class="cellv">${payBadge(r)}${r.nonCash ? `<small>${esc(r.nonCash)}</small>` : ''}</span></td></tr>`; }).join('')}
+    <tr class="tot"><td><b>Total</b></td><td></td><td class="mono"><b>${fmtMoney(f.gross, cur)}</b></td><td class="mono"><b>${fmtMoney(f.ded, cur)}</b></td><td class="mono"><b>${fmtMoney(f.net, cur)}</b></td><td class="small">Belum dibayar <b class="mono">${fmtMoney(f.rows.reduce((a, r) => a + payOf(r).due, 0), cur)}</b></td></tr></tbody></table>`
     : '<div class="empty">Belum ada personel. Tambahkan honor untuk setiap anggota, lengkap dengan pajak, institutional fee, dan sumbangan.</div>'}</div>`;
 }
 function financeForm(p, r) {
   const s = state.projectFinance.find(x => x.id === p.id) || {}, cur = p.currency || 'IDR';
   const team = people(p), others = state.users.filter(u => u.active === 'yes' && !team.some(t => t.id === u.id));
   const ov = openForm({
-    title: r ? 'Ubah honor personel' : 'Tambah honor personel', wide: true,
-    intro: `Proyek <b>${esc(p.name)}</b>. Semua potongan dihitung dari honor bruto (tarif × volume).`,
+    title: r ? 'Ubah reward personel' : 'Tambah reward personel', wide: true,
+    intro: `Proyek <b>${esc(p.name)}</b>. Semua potongan dihitung dari honor bruto (tarif × volume). Personel dapat melihat honornya sendiri di menu <b>Honor Saya</b>, tanpa catatan internal.`,
     fields: [
       { name: 'userId', label: 'Personel', type: 'select', full: true, allowEmpty: true, emptyLabel: '— Personel eksternal (tanpa akun)', options: [...team.map(u => ({ value: u.id, label: `${u.name} · ${roleOf(p, u.id) || 'Pemilik'}` })), ...others.map(u => ({ value: u.id, label: `${u.name} (bukan anggota proyek)` }))] },
       { name: 'name', label: 'Nama personel eksternal', full: true, placeholder: 'Isi jika personel tidak punya akun' },
       { name: 'position', label: 'Posisi / jabatan di proyek', placeholder: 'mis. Tenaga ahli GIS' },
       { name: 'basis', label: 'Basis honor', type: 'select', options: BASIS },
-      { name: 'rate', label: `Tarif per basis (${cur})`, type: 'decimal', required: true },
+      { name: 'rate', label: `Tarif per basis (${cur})`, type: 'decimal', required: true, hint: 'Isi 0 jika rewardnya bukan uang.' },
       { name: 'qty', label: 'Volume (jumlah bulan/hari/paket)', type: 'decimal', required: true },
       { name: 'taxPct', label: 'Pajak (%)', type: 'decimal', hint: 'mis. PPh 21 / PPh 23 sesuai ketentuan.' },
       { name: 'instFeePct', label: 'Institutional fee (%)', type: 'decimal', hint: 'Bagian untuk institusi dari honor ini.' },
       { name: 'donationPct', label: 'Sumbangan / kontribusi (%)', type: 'decimal' },
       { name: 'otherDeduction', label: `Potongan lain (${cur})`, type: 'decimal' },
-      { name: 'note', label: 'Catatan', type: 'textarea', full: true }
+      { name: 'nonCash', label: 'Reward non-uang', full: true, placeholder: 'mis. penulis kedua artikel, sertifikat, SK kegiatan' },
+      { name: 'payStatus', label: 'Status pembayaran', type: 'select', options: PAY_STATUS },
+      { name: 'payDate', label: 'Tanggal bayar / rencana bayar', type: 'date' },
+      { name: 'paidAmount', label: `Jumlah yang sudah dibayar (${cur})`, type: 'decimal', full: true, hint: 'Isi nilai neto yang sudah ditransfer.' },
+      { name: 'note', label: 'Catatan internal (tidak terlihat personel)', type: 'textarea', full: true }
     ],
-    values: r || { basis: 'Paket', qty: '1', taxPct: s.defaultTaxPct || '0', instFeePct: s.defaultInstFeePct || '0', donationPct: s.defaultDonationPct || '0', otherDeduction: '0' },
+    values: r || { basis: 'Paket', qty: '1', taxPct: s.defaultTaxPct || '0', instFeePct: s.defaultInstFeePct || '0', donationPct: s.defaultDonationPct || '0', otherDeduction: '0', payStatus: PAY_STATUS[0], paidAmount: '0' },
     onSubmit: async d => {
       if (!d.userId && !d.name) throw new Error('Pilih personel atau isi nama personel eksternal.');
-      for (const k of ['rate', 'qty', 'taxPct', 'instFeePct', 'donationPct', 'otherDeduction']) {
+      for (const k of ['rate', 'qty', 'taxPct', 'instFeePct', 'donationPct', 'otherDeduction', 'paidAmount']) {
         const n = parseNum(d[k]); if (isNaN(n) || n < 0) throw new Error('Isi angka yang valid (contoh: 5.000.000 atau 2,5).');
         if (/Pct$/.test(k) && n > 100) throw new Error('Persentase tidak boleh lebih dari 100%.');
         d[k] = String(n);
       }
+      if (d.payStatus === 'Dibayar sebagian') {
+        const net = finCalc(d).net;
+        if (!(+d.paidAmount > 0 && +d.paidAmount < net)) throw new Error('Untuk "Dibayar sebagian", isi jumlah yang lebih dari 0 dan kurang dari nilai neto.');
+      } else d.paidAmount = d.payStatus === 'Lunas' ? String(finCalc(d).net) : '0';
       upsert('finance', await api('saveFinance', Object.assign({ id: r && r.id, projectId: p.id }, d)));
       toast('Honor personel tersimpan'); render(); refreshFin();
     },
     onDelete: r ? async () => { await api('deleteFinance', { id: r.id }); state.finance = state.finance.filter(x => x.id !== r.id); toast('Baris honor dihapus'); render(); refreshFin(); } : null,
-    deleteConfirm: r ? { title: 'Hapus baris honor?', message: `Data honor <b>${esc(r.userId ? userName(r.userId) : r.name)}</b> di proyek ini akan dihapus.` } : null
+    deleteConfirm: r ? { title: 'Hapus data reward?', message: `Data honor <b>${esc(r.userId ? userName(r.userId) : r.name)}</b> di proyek ini akan dihapus.` } : null
   });
   const f = $('form', ov);
 
@@ -1803,6 +1843,7 @@ function financeForm(p, r) {
     const m = v => new Intl.NumberFormat('id-ID', { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(v);
     prev.innerHTML = `<span>Bruto <b>${m(c.gross)}</b></span><span>Pajak ${m(c.tax)}</span><span>Inst. fee ${m(c.inst)}</span><span>Sumbangan ${m(c.don)}</span><span>Lainnya ${m(c.oth)}</span><span class="net">Diterima <b>${m(c.net)}</b></span>`;
     nameField.hidden = !!f.elements.userId.value;
+    f.elements.paidAmount.closest('.field').hidden = f.elements.payStatus.value !== 'Dibayar sebagian';
   };
   f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
 }
@@ -1837,6 +1878,286 @@ async function financeFill(p) {
   toast(`${add.length} personel ditambahkan`); render(); refreshFin();
 }
 
+/* ======================= AFILIASI, MONITORING & PETA KESIBUKAN ======================= *
+ * state.org berisi semua proyek berafiliasi (lihat ORGS), hanya-baca, dan sudah disaring server:
+ * akun biasa tidak menerima nilai kontrak maupun reward. Manajemen & Super Admin menerima semuanya.
+ * ==================================================================================== */
+const ORG_EMPTY = { projects: [], milestones: [], deliverables: [], tasks: [], hours: [], finance: [], projectFinance: [], unset: 0 };
+const orgData = () => Object.assign({}, ORG_EMPTY, state.org || {});
+const orgProj = id => orgData().projects.find(p => p.id === id);
+const orgsOf = p => split(p && p.affiliation).filter(o => ORGS.includes(o));
+const isOrg = p => orgsOf(p).length > 0;
+const affLabel = v => String(v || '').split(',').join(' & ');
+const affBadge = p => isOrg(p) ? orgsOf(p).map(o => `<span class="badge org" title="Berafiliasi ${esc(o)}: terpantau manajemen dan terlihat tim lain">${esc(o)}</span>`).join('')
+  : p.affiliation ? '<span class="badge">Tanpa afiliasi</span>' : `<span class="badge warn">${ic('alert')}Afiliasi belum diisi</span>`;
+/** Pilihan afiliasi: setiap organisasi, gabungannya, lalu "Tanpa Afiliasi" (kecuali proyek sudah berafiliasi & bukan Super Admin). */
+function affOptions(p) {
+  const combos = ORGS.reduce((a, o) => [...a, ...a.map(x => [...x, o])], [[]]).filter(x => x.length).sort((a, b) => a.length - b.length);
+  const out = combos.map(x => ({ value: x.join(','), label: x.join(' & ') }));
+  if (!p || !isOrg(p) || isSuper()) out.push({ value: NO_ORG, label: 'Tanpa afiliasi (hanya terlihat oleh tim proyek)' });
+  return out;
+}
+const AFF_HINT = `Jika memakai ${ORGS.join('/')}, manajemen dan semua anggota dapat melihat tim, durasi, tugas, progres, luaran, dan partner. Nilai kontrak dan reward hanya terlihat oleh manajemen dan pengelola proyek. Setelah disimpan, afiliasi hanya bisa dilepas oleh Super Admin.`;
+const unsetAff = () => state.projects.filter(p => !p.affiliation && p.canAdmin);
+function affNote() {
+  const n = unsetAff().length; if (!n) return '';
+  return `<div class="note warn-note">${ic('alert')}<span><b>${n} proyek belum memilih afiliasi.</b> Selama belum diisi, manajemen belum bisa memantaunya.</span><span class="sp"></span><button class="btn" data-act="aff-fill">Lengkapi sekarang</button></div>`;
+}
+function affFillForm() {
+  const list = unsetAff().sort((a, b) => (!!a.viaSuper - !!b.viaSuper) || a.name.localeCompare(b.name));
+  if (!list.length) return toast('Semua proyek sudah punya afiliasi.');
+  openForm({
+    title: 'Lengkapi afiliasi proyek', intro: AFF_HINT,
+    fields: list.map(p => ({ name: 'aff_' + p.id, label: p.name, type: 'select', allowEmpty: true, emptyLabel: '— Isi nanti', options: affOptions(p),
+      hint: (p.mode === 'personal' ? 'Proyek personal' : 'Proyek tim' + (p.viaSuper ? ' (Anda bukan anggota)' : '')) + (p.client ? ' · ' + p.client : '') })),
+    onSubmit: async d => {
+      const pick = list.filter(p => d['aff_' + p.id]);
+      if (!pick.length) throw new Error('Pilih afiliasi untuk minimal satu proyek.');
+      for (const p of pick) upsert('projects', await api('saveProject', { id: p.id, affiliation: d['aff_' + p.id] }));
+      toast(`Afiliasi ${pick.length} proyek tersimpan`); after();
+    }
+  });
+}
+function affChangeForm(p) { // Super Admin
+  openForm({
+    title: 'Ubah afiliasi', intro: `Proyek <b>${esc(p.name)}</b>`,
+    fields: [{ name: 'affiliation', label: 'Afiliasi', type: 'select', required: true, options: affOptions(p), hint: 'Jika dilepas, proyek ini hilang dari Monitoring dan tidak lagi terlihat oleh tim lain.' }],
+    values: { affiliation: p.affiliation },
+    onSubmit: async d => {
+      const r = await api('saveAffiliation', { id: p.id, affiliation: d.affiliation });
+      [state.projects, orgData().projects].forEach(a => { const x = a.find(y => y.id === r.id); if (x) x.affiliation = r.affiliation; });
+      if (!isOrg(r) && state.org) state.org.projects = state.org.projects.filter(x => x.id !== r.id);
+      toast('Afiliasi diperbarui'); after(); refreshOrg();
+    }
+  });
+}
+
+/* ---- Perhitungan ---- */
+const daysBetween = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
+const spanText = n => n < 45 ? `${n} hari` : `${Math.round(n / 30.4)} bulan`;
+function duration(p) {
+  const total = p.startDate && p.endDate ? spanText(Math.max(1, daysBetween(p.startDate, p.endDate))) : '';
+  let left = '', cls = '';
+  if (isClosed(p.status)) left = p.status;
+  else if (p.startDate && daysTo(p.startDate) > 0) left = `Mulai ${spanText(daysTo(p.startDate))} lagi`;
+  else if (p.endDate) { const d = daysTo(p.endDate); left = d < 0 ? `Lewat ${spanText(-d)}` : d === 0 ? 'Berakhir hari ini' : `Sisa ${spanText(d)}`; cls = d < 0 ? 'bad' : d <= 30 ? 'warn' : ''; }
+  return { total, left, cls };
+}
+const durationHtml = p => { const d = duration(p); return `<span class="cellv"><b>${d.total || 'Belum diisi'}</b>${d.left ? ` <span class="badge ${d.cls}">${esc(d.left)}</span>` : ''}<small>${fmtDate(p.startDate)} – ${fmtDate(p.endDate)}</small></span>`; };
+/** Status bayar satu baris honor: { paid, due } dari nilai neto. */
+function payOf(r) {
+  const net = finCalc(r).net;
+  const paid = r.payStatus === 'Lunas' ? net : r.payStatus === 'Dibayar sebagian' ? Math.min(+r.paidAmount || 0, net) : 0;
+  return { paid, due: Math.max(0, net - paid) };
+}
+const payBadge = r => { const n = finCalc(r).net; if (!n) return `<span class="badge">${r.nonCash ? 'Non-uang' : 'Nominal belum diisi'}</span>`;
+  const s = r.payStatus || 'Belum dibayar'; return `<span class="badge ${s === 'Lunas' ? 'ok' : s === 'Belum dibayar' ? 'bad' : 'warn'}">${esc(s)}</span>`; };
+const monProjects = (status = state.mon.status) => {
+  const m = state.mon;
+  return orgData().projects.filter(p => (!m.org || orgsOf(p).includes(m.org)) && (!status || (status === 'aktif' ? !isClosed(p.status) : p.status === status)));
+};
+/** Kesibukan satu orang, hanya dari proyek berafiliasi. */
+function orgPerson(uid, projects = monProjects('')) {
+  const o = orgData(), ids = new Set(projects.map(p => p.id));
+  const tasks = o.tasks.filter(t => t.assigneeId === uid && ids.has(t.projectId)), dls = o.deliverables.filter(d => d.picId === uid && ids.has(d.projectId));
+  const mine = projects.map(p => ({ p, role: roleOf(p, uid) || ([...tasks, ...dls].some(x => x.projectId === p.id) ? 'Penerima tugas' : null) })).filter(x => x.role)
+    .sort((a, b) => isClosed(a.p.status) - isClosed(b.p.status) || (a.p.endDate || '9').localeCompare(b.p.endDate || '9'));
+  const active = mine.filter(x => !isClosed(x.p.status)), act = new Set(active.map(x => x.p.id));
+  const open = tasks.filter(t => act.has(t.projectId) && !isClosed(t.status)), dl = dls.filter(d => act.has(d.projectId) && !isClosed(d.status));
+  const late = [...open, ...dl].filter(x => x.dueDate && daysTo(x.dueDate) < 0).length;
+  const hrs = o.hours.filter(h => h.userId === uid && ids.has(h.projectId));
+  const score = active.length * 1.5 + open.length + dl.length * 1.5;
+  const level = !active.length ? ['Kosong', ''] : score <= 5 ? ['Ringan', 'ok'] : score <= 11 ? ['Sedang', 'warn'] : ['Tinggi', 'bad'];
+  const next = active.map(x => x.p.endDate).filter(d => d && daysTo(d) >= 0).sort()[0] || '';
+  return { uid, mine, active, open, dl, late, score, level, next, h30: hrs.reduce((a, h) => a + (+h.last30 || 0), 0), hTot: hrs.reduce((a, h) => a + (+h.total || 0), 0) };
+}
+
+/* ---- Halaman ---- */
+const monTabs = () => [['projects', 'Proyek'], ['people', 'Kesibukan orang'], ...(isMgmt() ? [['reward', 'Reward & pembayaran']] : [])];
+const monTab = () => { const t = monTabs().map(x => x[0]); return t.includes(state.mon.tab) ? state.mon.tab : isMgmt() ? 'projects' : 'people'; };
+function viewMonitor() {
+  const m = state.mon, tab = monTab(), mg = isMgmt(), o = orgData();
+  const sel = (k, first, opts) => `<select data-mon="${k}" aria-label="${first}"><option value="">${first}</option>${opts.map(x => { const [v, l] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(v)}" ${m[k] === v ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}</select>`;
+  return `
+  <div class="cal-head">
+    <div class="mode-switch seg" role="group" aria-label="Tampilan">${monTabs().map(([k, l]) => `<button data-act="mon-tab" data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>
+    <span class="sp"></span>
+    ${mg ? `<button class="btn" data-act="mon-export">${ic('download')}Ekspor (Excel)</button>` : ''}
+  </div>
+  ${mg && +o.unset ? `<div class="note warn-note">${ic('alert')}<span><b>${o.unset} proyek di database belum memilih afiliasi</b>, jadi belum tampil di sini. Pemiliknya melihat pengingat di Dashboard.</span></div>` : ''}
+  <div class="toolbar">
+    <input type="search" data-mon="q" value="${esc(m.q)}" placeholder="${tab === 'people' ? 'Cari nama orang atau proyek…' : 'Cari proyek, orang, partner…'}" aria-label="Cari">
+    ${sel('org', 'Semua afiliasi', ORGS)}
+    ${tab === 'people' ? sel('load', 'Semua tingkat kesibukan', ['Kosong', 'Ringan', 'Sedang', 'Tinggi']) : ''}
+    ${tab === 'projects' ? sel('status', 'Semua status', [['aktif', 'Semua yang aktif'], ...PROJECT_STATUS]) : ''}
+    ${tab === 'reward' ? sel('pay', 'Semua status bayar', [['due', 'Masih harus dibayar'], ['paid', 'Sudah lunas']]) : ''}
+  </div>
+  <div id="monList" class="stack">${monList()}</div>`;
+}
+const kpi = (icon, lbl, val, sub, cls = '') => `<div class="card kpi ${cls}"><div class="lbl">${ic(icon)}${lbl}</div><div class="val mono">${val}</div><div class="sub" title="${esc(sub)}">${esc(sub)}</div></div>`;
+function monList() { const t = monTab(); return t === 'people' ? monPeople() : t === 'reward' ? monReward() : monProjectTable(); }
+const has = (q, ...parts) => !q || parts.join(' ').toLowerCase().includes(q);
+const teamNames = p => teamOf(p).map(t => userName(t.userId)).join(' ');
+function monProjectTable() {
+  const o = orgData(), mg = isMgmt(), q = state.mon.q.trim().toLowerCase(), all = monProjects(''), active = all.filter(p => !isClosed(p.status));
+  const list = monProjects().filter(p => has(q, p.name, p.code, p.client, p.partners, p.fundingSource, p.outputs, teamNames(p)))
+    .sort((a, b) => isClosed(a.status) - isClosed(b.status) || (a.endDate || '9').localeCompare(b.endDate || '9'));
+  const ending = active.filter(p => p.endDate && daysTo(p.endDate) >= 0 && daysTo(p.endDate) <= 30).length, over = active.filter(p => p.endDate && daysTo(p.endDate) < 0).length;
+  const involved = new Set(active.flatMap(p => teamOf(p).map(t => t.userId))).size;
+  const aids = new Set(active.map(p => p.id)), open = o.tasks.filter(t => aids.has(t.projectId) && !isClosed(t.status));
+  const late = open.filter(t => t.dueDate && daysTo(t.dueDate) < 0).length;
+  return `<div class="kpis">
+    ${kpi('folder', 'Proyek aktif', active.length, ORGS.map(x => `${active.filter(p => orgsOf(p).includes(x)).length} ${x}`).join(' · '))}
+    ${kpi('users', 'Orang terlibat', involved, 'di proyek aktif')}
+    ${kpi('clock', 'Berakhir ≤ 30 hari', ending, over ? `${over} proyek lewat tanggal akhir` : 'tidak ada yang terlewat', over ? 'alert' : '')}
+    ${kpi('check', 'Tugas terbuka', open.length, `${late} terlambat`)}
+  </div>
+  <div class="card table-wrap">${list.length ? `<table class="t"><thead><tr><th>Proyek</th><th>Tim</th><th>Durasi</th><th>Progres</th><th>Tugas terbuka</th>${mg ? '<th>Belum dibayar</th>' : ''}</tr></thead><tbody>${list.map(p => {
+    const v = progress(p.id, o), ts = o.tasks.filter(t => t.projectId === p.id && !isClosed(t.status)), l = ts.filter(t => t.dueDate && daysTo(t.dueDate) < 0).length;
+    const lead = teamOf(p).filter(t => t.role === 'Director').map(t => userName(t.userId)).join(', ');
+    let rw = '';
+    if (mg) { const f = o.finance.filter(x => x.projectId === p.id), due = f.reduce((a, r) => a + payOf(r).due, 0);
+      rw = `<td><span class="cellv">${!f.length ? '<span class="badge warn">Reward belum diisi</span>' : due ? `<b class="mono">${fmtMoney(due, p.currency)}</b>` : f.some(r => finCalc(r).net) ? '<span class="badge ok">Lunas</span>' : '<span class="badge">Nominal belum diisi</span>'}<small>${f.length} penerima</small></span></td>`; }
+    return `<tr data-act="org-open" data-id="${p.id}"><td><b>${esc(p.name)}</b><div class="fpills" style="margin-top:4px">${affBadge(p)}${statusBadge(p.status)}</div><div class="muted small">${esc([p.client, p.partners && 'Partner: ' + p.partners].filter(Boolean).join(' · '))}</div></td>
+      <td><span class="cellv"><span class="avatars">${teamOf(p).slice(0, 4).map(t => avatar(t.userId, 24)).join('')}${teamOf(p).length > 4 ? `<span class="small muted" style="margin-left:6px">+${teamOf(p).length - 4}</span>` : ''}</span><small>${esc(lead || '—')}</small></span></td>
+      <td>${durationHtml(p)}</td><td><span class="cellv" style="min-width:84px"><b class="mono">${v}%</b>${progressBar(v)}</span></td>
+      <td><span class="cellv"><b class="mono">${ts.length}</b>${l ? `<small style="color:var(--bad)">${l} terlambat</small>` : ''}</span></td>${rw}</tr>`;
+  }).join('')}</tbody></table>` : `<div class="empty">${all.length ? 'Tidak ada proyek yang cocok dengan filter.' : `Belum ada proyek berafiliasi ${ORGS.join(' atau ')}.`}</div>`}</div>`;
+}
+function monPeople() {
+  const m = state.mon, q = m.q.trim().toLowerCase(), ps = monProjects('');
+  const all = state.users.filter(u => u.active === 'yes').map(u => Object.assign({ u }, orgPerson(u.id, ps)));
+  const list = all.filter(x => (!m.load || x.level[0] === m.load) && has(q, x.u.name, ...x.mine.map(y => y.p.name))).sort((a, b) => a.score - b.score || a.u.name.localeCompare(b.u.name));
+  const n = l => all.filter(x => x.level[0] === l).length, max = Math.max(12, ...all.map(x => x.score));
+  return `<div class="kpis">${kpi('users', 'Kosong', n('Kosong'), 'tidak ada proyek aktif')}${kpi('users', 'Ringan', n('Ringan'), 'masih bisa diajak')}${kpi('users', 'Sedang', n('Sedang'), 'perlu dibicarakan dulu')}${kpi('users', 'Tinggi', n('Tinggi'), 'jangan ditambah dulu')}</div>
+  <p class="muted small" style="margin:0">Diurutkan dari yang paling longgar. Kesibukan dihitung dari jumlah proyek aktif, tugas, dan deliverable terbuka di proyek berafiliasi. Proyek tanpa afiliasi tidak dihitung, jadi tanyakan dulu sebelum mengajak.</p>
+  ${list.length ? `<div class="pgrid">${list.map(x => `
+    <div class="card pcard" data-act="org-person" data-id="${x.uid}">
+      <div class="top">${avatar(x.uid, 36)}<div style="min-width:0;flex:1"><h4>${esc(x.u.name)}</h4><div class="muted small">${x.next ? 'Proyek terdekat selesai ' + fmtDate(x.next) : x.active.length ? 'Tanggal akhir proyek belum jelas' : 'Tidak ada proyek aktif'}</div></div><span class="badge ${x.level[1]}">${x.level[0]}</span></div>
+      <div class="bar"><i style="width:${Math.min(100, x.score / max * 100)}%;background:var(--${x.level[1] || 'muted'})"></i></div>
+      ${x.active.length ? `<div class="fpills">${x.active.slice(0, 3).map(({ p, role }) => `<span class="fpill static" title="${esc(p.name)} · ${esc(role)}"><span>${esc(p.name)}</span></span>`).join('')}${x.active.length > 3 ? `<span class="fpill static">+${x.active.length - 3}</span>` : ''}</div>` : ''}
+      <div class="wl-stats"><span><b>${x.active.length}</b>proyek aktif</span><span><b>${x.open.length}</b>tugas</span><span><b>${x.dl.length}</b>deliverable</span><span><b class="mono">${fmtHours(x.h30)}</b>30 hari</span></div>
+    </div>`).join('')}</div>` : '<div class="card empty">Tidak ada orang yang cocok dengan filter.</div>'}`;
+}
+/** Rekap honor per orang (dipisah per mata uang) untuk manajemen. */
+function rewardPeople(ps) {
+  const map = new Map(), ids = new Map(ps.map(p => [p.id, p]));
+  orgData().finance.forEach(r => {
+    const p = ids.get(r.projectId); if (!p) return;
+    const cur = p.currency || 'IDR', key = (r.userId || 'ext:' + String(r.name).toLowerCase()) + '|' + cur;
+    if (!map.has(key)) map.set(key, { uid: r.userId, name: r.userId && user(r.userId) ? userName(r.userId) : r.name || '—', cur, pids: new Set(), gross: 0, net: 0, paid: 0, due: 0, give: 0, non: [], blank: 0 });
+    const x = map.get(key), c = finCalc(r), y = payOf(r);
+    x.pids.add(p.id); x.gross += c.gross; x.net += c.net; x.paid += y.paid; x.due += y.due; x.give += c.inst + c.don;
+    if (r.nonCash) x.non.push(r.nonCash); else if (!c.gross) x.blank++;
+  });
+  return [...map.values()].sort((a, b) => b.due - a.due || a.name.localeCompare(b.name));
+}
+const noReward = p => teamOf(p).filter(t => !orgData().finance.some(f => f.projectId === p.id && f.userId === t.userId));
+function monReward() {
+  const o = orgData(), m = state.mon, q = m.q.trim().toLowerCase(), ps = monProjects('');
+  const ppl = rewardPeople(ps), idr = ppl.filter(x => x.cur === 'IDR'), S = k => idr.reduce((a, x) => a + x[k], 0);
+  const fee = ps.filter(p => (p.currency || 'IDR') === 'IDR').reduce((a, p) => a + projFin(p, o).pInst, 0);
+  const list = ppl.filter(x => (!m.pay || (m.pay === 'due' ? x.due > 0 : x.net > 0 && !x.due)) && has(q, x.name, ...[...x.pids].map(id => (orgProj(id) || {}).name)));
+  const plist = ps.filter(p => has(q, p.name, p.code, p.client, p.partners, teamNames(p))).sort((a, b) => isClosed(a.status) - isClosed(b.status) || a.name.localeCompare(b.name));
+  return `<div class="kpis">
+    ${kpi('wallet', 'Belum dibayar', fmtCompact(S('due')), `${idr.filter(x => x.due > 0).length} orang`, S('due') ? 'alert' : '')}
+    ${kpi('check', 'Sudah dibayar', fmtCompact(S('paid')), `dari ${fmtCompact(S('net'))} honor neto`)}
+    ${kpi('box', 'Kontribusi ke institusi', fmtCompact(S('give') + fee), 'fee institusi dan sumbangan')}
+    ${kpi('alert', 'Tanpa data reward', ps.filter(p => !isClosed(p.status) && noReward(p).length).length, 'proyek aktif belum lengkap')}
+  </div>
+  ${ppl.some(x => x.cur !== 'IDR') ? '<p class="muted small" style="margin:0">Angka di atas hanya proyek bermata uang IDR. Mata uang lain tampil di tabel.</p>' : ''}
+  <div class="card"><div class="card-h"><h3>Siapa yang harus dibayar</h3></div><div class="table-wrap">${list.length ? `<table class="t"><thead><tr><th>Nama</th><th>Honor neto</th><th>Sudah dibayar</th><th>Belum dibayar</th><th>Kontribusi ke institusi</th><th>Reward non-uang</th></tr></thead><tbody>${list.map(x => `
+    <tr ${x.uid ? `data-act="org-person" data-id="${esc(x.uid)}"` : ''}><td><b>${esc(x.name)}</b><div class="muted small">${x.pids.size} proyek${x.uid ? '' : ' · Eksternal'}${x.blank ? ` · ${x.blank} nominal belum diisi` : ''}</div></td><td class="mono">${fmtMoney(x.net, x.cur)}</td><td class="mono">${fmtMoney(x.paid, x.cur)}</td><td class="mono"><b style="${x.due ? 'color:var(--bad)' : ''}">${fmtMoney(x.due, x.cur)}</b></td><td class="mono">${fmtMoney(x.give, x.cur)}</td><td class="small">${esc(x.non.join('; ') || '—')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Tidak ada data reward yang cocok.</div>'}</div></div>
+  <div class="card"><div class="card-h"><h3>Sistem reward per proyek</h3></div><div class="table-wrap">${plist.length ? `<table class="t"><thead><tr><th>Proyek</th><th>Sistem reward</th><th>Nilai kontrak</th><th>Honor bruto</th><th>Sisa anggaran</th><th>Belum terdata</th></tr></thead><tbody>${plist.map(p => { const f = projFin(p, o), nr = noReward(p); return `
+    <tr data-act="org-open" data-id="${p.id}" data-tab="reward"><td><b>${esc(p.name)}</b><div class="fpills" style="margin-top:4px">${affBadge(p)}${statusBadge(p.status)}</div></td><td>${p.rewardScheme ? esc(p.rewardScheme) : '<span class="muted">Belum diisi</span>'}</td><td class="mono">${fmtMoney(p.contractValue, f.cur)}</td><td class="mono">${fmtMoney(f.gross, f.cur)}</td><td class="mono" style="${f.value && f.margin < 0 ? 'color:var(--bad)' : ''}">${f.value ? fmtMoney(f.margin, f.cur) : '—'}</td><td class="small">${nr.length ? esc(nr.map(t => shortName(t.userId)).join(', ')) : '<span class="badge ok">Lengkap</span>'}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Tidak ada proyek yang cocok.</div>'}</div></div>`;
+}
+
+/* ---- Rincian proyek (hanya-baca) & rincian orang ---- */
+function infoRows(p, showReward) {
+  const outs = String(p.outputs || '').split(/\n+/).map(s => s.trim()).filter(Boolean), d = duration(p);
+  const rows = [['Klien', esc(p.client)], ['Partner', esc(p.partners)], ['Sumber dana', esc(p.fundingSource)], ['Durasi', d.total ? esc(d.total + (d.left ? ' · ' + d.left : '')) : ''],
+    ['Target luaran', outs.length ? `<ul>${outs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''],
+    ...(showReward ? [['Sistem reward', esc([p.rewardScheme, p.rewardNote].filter(Boolean).join(' — '))]] : [])].filter(r => r[1]);
+  return rows.length ? `<dl class="info-dl">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : '';
+}
+function swapModal(id, title, html) { const old = modals.find(x => x.dataset.id === id); if (old) removeModal(old); return openModal(title, html, { wide: true, id }); }
+function openOrg(id, tab) { const p = orgProj(id); if (!p) return; state.orgId = id; state.orgTab = tab || 'team'; swapModal('orgp', 'Rincian proyek', orgHtml(p)); }
+function openPerson(uid) { if (!user(uid)) return; state.orgUid = uid; swapModal('orgu', 'Kesibukan ' + userName(uid), personHtml(uid)); }
+function refreshOrg() {
+  const a = modals.find(x => x.dataset.id === 'orgp'), b = modals.find(x => x.dataset.id === 'orgu');
+  if (a) { const p = orgProj(state.orgId); if (p) $('.mbody', a).innerHTML = orgHtml(p); else removeModal(a); }
+  if (b) { if (user(state.orgUid)) $('.mbody', b).innerHTML = personHtml(state.orgUid); else removeModal(b); }
+}
+const personCell = (uid, sub = '') => uid ? `<span style="display:inline-flex;gap:8px;align-items:center">${avatar(uid, 24)}<span>${esc(userName(uid))}${sub ? `<div class="muted small">${sub}</div>` : ''}</span></span>` : '<span class="muted">Belum ditugaskan</span>';
+function orgHtml(p) {
+  const o = orgData(), mg = isMgmt(), at = k => o[k].filter(x => x.projectId === p.id), by = (a, b) => isClosed(a.status) - isClosed(b.status) || (a.dueDate || '9').localeCompare(b.dueDate || '9');
+  const ts = at('tasks').sort(by), dl = at('deliverables').sort(by), ms = at('milestones').sort((a, b) => (a.dueDate || '9').localeCompare(b.dueDate || '9')), v = progress(p.id, o), team = teamOf(p);
+  const tabs = [['team', 'users', 'Tim', team.length], ['tasks', 'check', 'Tugas', ts.length], ['outputs', 'box', 'Milestone & deliverable', ms.length + dl.length], ...(mg ? [['reward', 'wallet', 'Reward', at('finance').length]] : [])];
+  const tab = tabs.some(t => t[0] === state.orgTab) ? state.orgTab : 'team';
+  const table = (head, rows, empty) => `<div class="card table-wrap">${rows.length ? `<table class="t"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` : `<div class="empty">${empty}</div>`}</div>`;
+  let pane;
+  if (tab === 'team') pane = table(['Nama', 'Peran', 'Tugas terbuka', 'Jam 30 hari', 'Total jam'], [...team].sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role)).map(t => {
+    const h = o.hours.find(x => x.projectId === p.id && x.userId === t.userId) || {}, n = [...ts, ...dl].filter(x => (x.assigneeId || x.picId) === t.userId && !isClosed(x.status)).length;
+    return `<tr data-act="org-person" data-id="${t.userId}"><td>${personCell(t.userId)}</td><td>${roleBadge(t.role)}</td><td class="mono">${n}</td><td class="mono">${fmtHours(h.last30 || 0)}</td><td class="mono">${fmtHours(h.total || 0)}</td></tr>`; }), 'Susunan tim belum diisi.');
+  else if (tab === 'tasks') pane = table(['Tugas', 'Penanggung jawab', 'Tenggat', 'Status'], ts.map(t => `<tr><td><b>${esc(t.title)}</b></td><td>${personCell(t.assigneeId)}</td><td>${dueBadge(t.dueDate, t.status)}</td><td>${statusBadge(t.status)}</td></tr>`), 'Belum ada tugas.');
+  else if (tab === 'outputs') pane = table(['Milestone', 'Tenggat', 'Bobot', 'Status'], ms.map(m => `<tr><td><b>${esc(m.name)}</b></td><td>${dueBadge(m.dueDate, m.status)}</td><td class="mono">${esc(m.weight || 0)}%</td><td>${statusBadge(m.status)}</td></tr>`), 'Belum ada milestone.')
+    + table(['Deliverable', 'PIC', 'Tenggat', 'Status'], dl.map(d => `<tr><td><b>${esc(d.name)}</b></td><td>${personCell(d.picId)}</td><td>${dueBadge(d.dueDate, d.status)}</td><td>${statusBadge(d.status)}</td></tr>`), 'Belum ada deliverable.');
+  else {
+    const f = projFin(p, o), nr = noReward(p), cur = f.cur, m = x => fmtMoney(x, cur);
+    pane = `<div class="fin-sum" style="margin:0"><div><span>Nilai kontrak</span><b class="mono">${m(p.contractValue)}</b></div><div><span>Fee institusi, pajak & biaya proyek</span><b class="mono">${m(f.pInst + f.cTax + f.other)}</b></div><div class="total"><span>Belum dibayar ke personel</span><b class="mono">${m(f.rows.reduce((a, r) => a + payOf(r).due, 0))}</b></div></div>
+    ${nr.length ? `<div class="note warn-note">${ic('alert')}<span>Belum ada data reward untuk <b>${esc(nr.map(t => userName(t.userId)).join(', '))}</b>.</span></div>` : ''}
+    ${table(['Penerima', 'Dasar honor', 'Neto', 'Belum dibayar', 'Pembayaran', 'Reward non-uang'], f.rows.map(r => `<tr><td><b>${esc(r.userId && user(r.userId) ? userName(r.userId) : r.name)}</b><div class="muted small">${esc(r.position || (r.userId ? roleOf(p, r.userId) || '' : 'Eksternal'))}</div></td><td class="small">${esc(r.basis || 'Paket')} · ${m(r.rate)} × ${(+r.qty || 0).toLocaleString('id-ID')}</td><td class="mono">${m(finCalc(r).net)}</td><td class="mono"><b>${m(payOf(r).due)}</b></td><td>${payBadge(r)}${r.payDate ? ` <span class="muted small">${fmtDate(r.payDate)}</span>` : ''}</td><td class="small">${esc(r.nonCash || '—')}</td></tr>`), 'Reward proyek ini belum diisi oleh pengelolanya.')}`;
+  }
+  return `<div class="dhead">
+    <div class="toolbar">${affBadge(p)}${p.code ? `<span class="badge">${esc(p.code)}</span>` : ''}<span class="badge accent">${esc(p.category || '—')}</span>${p.mode === 'personal' ? '<span class="badge personal">Personal</span>' : ''}${statusBadge(p.status)}<span class="sp"></span>
+      ${isSuper() ? `<button class="btn" data-act="org-aff" data-id="${p.id}">${ic('edit')}Ubah afiliasi</button>` : ''}${proj(p.id) ? `<button class="btn primary" data-act="org-work" data-id="${p.id}">Buka ruang kerja</button>` : ''}</div>
+    <div><h2>${esc(p.name)}</h2></div>
+    <div class="meta"><div><span>Periode</span><b>${fmtDate(p.startDate)} – ${fmtDate(p.endDate)}</b></div><div><span>Director</span><b>${esc(team.filter(t => t.role === 'Director').map(t => userName(t.userId)).join(', ') || '—')}</b></div>
+      <div><span>${mg ? 'Nilai kontrak' : 'Tugas terbuka'}</span><b class="mono">${mg ? fmtMoney(p.contractValue, p.currency) : ts.filter(t => !isClosed(t.status)).length}</b></div><div><span>Progres ${v}%</span><div style="margin-top:7px">${progressBar(v)}</div></div></div>
+    ${infoRows(p, mg)}
+    ${mg && p.description ? `<p style="margin:0;white-space:pre-wrap">${esc(p.description)}</p>` : ''}
+    ${mg && p.docLink ? `<a class="doc-link" href="${esc(p.docLink)}" target="_blank" rel="noopener">${ic('link')}<span><b>Dokumen proyek</b><small>Terbuka jika Anda punya akses ke tautan ini</small></span>${ic('chevR')}</a>` : ''}
+  </div>
+  <div class="tabs">${tabs.map(([k, i, l, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="org-tab" data-tab="${k}">${ic(i)}${l} <span class="badge">${n}</span></button>`).join('')}</div>
+  <div class="tabpane">${pane}</div>`;
+}
+function personHtml(uid) {
+  const x = orgPerson(uid, orgData().projects), u = user(uid), mg = isMgmt(), rw = mg ? orgData().finance.filter(f => f.userId === uid) : [];
+  const items = [...x.open.map(t => ({ k: 'Tugas', i: 'check', t: t.title, d: t.dueDate, s: t.status, p: t.projectId })), ...x.dl.map(d => ({ k: 'Deliverable', i: 'box', t: d.name, d: d.dueDate, s: d.status, p: d.projectId }))].sort((a, b) => (a.d || '9').localeCompare(b.d || '9'));
+  return `<div class="toolbar" style="margin-bottom:12px">${avatar(uid, 40)}<div><b>${esc(u.name)}</b><div class="muted small">${esc(u.email)}</div></div><span class="sp"></span><span class="badge ${x.level[1]}">Kesibukan: ${x.level[0]}</span></div>
+  <div class="meta"><div><span>Proyek aktif</span><b>${x.active.length}</b></div><div><span>Pekerjaan terbuka</span><b>${items.length}${x.late ? ` <span style="color:var(--bad)">(${x.late} terlambat)</span>` : ''}</b></div><div><span>Jam 30 hari terakhir</span><b class="mono">${fmtHours(x.h30)}</b></div><div><span>Total jam</span><b class="mono">${fmtHours(x.hTot)}</b></div></div>
+  <h4 class="sec">Keterlibatan proyek</h4>
+  <div class="card table-wrap">${x.mine.length ? `<table class="t"><thead><tr><th>Proyek</th><th>Peran</th><th>Durasi</th><th>Status</th></tr></thead><tbody>${x.mine.map(({ p, role }) => `<tr data-act="org-open" data-id="${p.id}"><td><b>${esc(p.name)}</b><div class="fpills" style="margin-top:4px">${affBadge(p)}</div></td><td>${roleBadge(role)}</td><td>${durationHtml(p)}</td><td>${statusBadge(p.status)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Belum terlibat di proyek berafiliasi.</div>'}</div>
+  <h4 class="sec">Pekerjaan terbuka</h4>
+  <div class="card"><div class="list">${items.map(i => `<div class="li" data-act="org-open" data-id="${i.p}" data-tab="${i.k === 'Tugas' ? 'tasks' : 'outputs'}"><span class="ic">${ic(i.i)}</span><div class="main"><b>${esc(i.t)}</b><span>${i.k} · ${esc((orgProj(i.p) || {}).name || '')}</span></div>${statusBadge(i.s)}${dueBadge(i.d, i.s)}</div>`).join('') || '<div class="empty">Tidak ada pekerjaan terbuka.</div>'}</div></div>
+  ${mg ? `<h4 class="sec">Reward</h4><div class="card table-wrap">${rw.length ? `<table class="t"><thead><tr><th>Proyek</th><th>Neto</th><th>Belum dibayar</th><th>Pembayaran</th><th>Reward non-uang</th></tr></thead><tbody>${rw.map(r => { const p = orgProj(r.projectId) || {}; return `<tr><td><b>${esc(p.name || '')}</b></td><td class="mono">${fmtMoney(finCalc(r).net, p.currency)}</td><td class="mono"><b>${fmtMoney(payOf(r).due, p.currency)}</b></td><td>${payBadge(r)}</td><td class="small">${esc(r.nonCash || '—')}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Belum ada data reward untuk orang ini.</div>'}</div>` : ''}`;
+}
+/** Honor Saya: hanya baris milik akun ini. */
+function viewRewards() {
+  const rows = state.myRewards || [], idr = rows.filter(r => (r.currency || 'IDR') === 'IDR');
+  const S = f => idr.reduce((a, r) => a + f(r), 0);
+  return `<div class="kpis">${kpi('wallet', 'Honor neto', fmtCompact(S(r => finCalc(r).net)), `${rows.length} baris honor`)}${kpi('check', 'Sudah dibayar', fmtCompact(S(r => payOf(r).paid)), 'menurut catatan pengelola proyek')}${kpi('clock', 'Belum dibayar', fmtCompact(S(r => payOf(r).due)), 'menurut catatan pengelola proyek')}</div>
+  <div class="card table-wrap">${rows.length ? `<table class="t"><thead><tr><th>Proyek</th><th>Dasar honor</th><th>Bruto</th><th>Potongan</th><th>Diterima (neto)</th><th>Pembayaran</th><th>Reward non-uang</th></tr></thead><tbody>${rows.map(r => { const c = finCalc(r), m = v => fmtMoney(v, r.currency); return `
+    <tr><td><b>${esc(r.projectName)}</b><div class="muted small">${esc(r.position || '')}</div></td><td class="small">${esc(r.basis || 'Paket')} · ${m(r.rate)} × ${(+r.qty || 0).toLocaleString('id-ID')}</td><td class="mono">${m(c.gross)}</td><td class="mono">${m(c.ded)}</td><td class="mono"><b>${m(c.net)}</b></td><td><span class="cellv">${payBadge(r)}${r.payDate ? `<small>${fmtDate(r.payDate)}</small>` : ''}</span></td><td class="small">${esc(r.nonCash || '—')}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Belum ada honor yang dicatat untuk Anda.</div>'}</div>
+  <p class="muted small" style="margin:0">Halaman ini hanya berisi honor Anda. Jika ada yang tidak sesuai, hubungi Director proyeknya.</p>`;
+}
+async function exportMonitor() {
+  const o = orgData(), ps = monProjects(''), ids = new Set(ps.map(p => p.id)), nm = id => (orgProj(id) || {}).name || '', who = id => id ? userName(id) : '';
+  const team = [], fin = [];
+  ps.forEach(p => teamOf(p).forEach(t => { const h = o.hours.find(x => x.projectId === p.id && x.userId === t.userId) || {}; team.push([userName(t.userId), p.name, affLabel(p.affiliation), t.role, p.startDate, p.endDate, p.status, o.tasks.filter(x => x.projectId === p.id && x.assigneeId === t.userId && !isClosed(x.status)).length, +h.last30 || 0, +h.total || 0]); }));
+  o.finance.filter(r => ids.has(r.projectId)).forEach(r => { const p = orgProj(r.projectId), c = finCalc(r), y = payOf(r);
+    fin.push([p.name, affLabel(p.affiliation), r.userId && user(r.userId) ? userName(r.userId) : r.name, r.userId ? 'Anggota' : 'Eksternal', r.position || '', p.currency || 'IDR', r.basis || 'Paket', c.gross, c.tax, c.inst, c.don, c.oth, c.net, r.payStatus || 'Belum dibayar', y.paid, y.due, r.payDate || '', r.nonCash || '', r.note || '']); });
+  await exportXlsx(`Monitoring_${state.mon.org || ORGS.join('-')}_${todayStr()}.xlsx`, [
+    { name: 'Proyek', rows: [['Proyek', 'Kode', 'Afiliasi', 'Kategori', 'Status', 'Klien', 'Partner', 'Sumber dana', 'Mulai', 'Selesai', 'Durasi', 'Sisa', 'Progres (%)', 'Director', 'Jumlah tim', 'Tugas terbuka', 'Target luaran', 'Mata uang', 'Nilai kontrak', 'Sistem reward', 'Ketentuan reward', 'Honor bruto', 'Belum dibayar'],
+      ...ps.map(p => { const d = duration(p), f = projFin(p, o); return [p.name, p.code, affLabel(p.affiliation), p.category, p.status, p.client, p.partners, p.fundingSource, p.startDate, p.endDate, d.total, d.left, progress(p.id, o), teamOf(p).filter(t => t.role === 'Director').map(t => userName(t.userId)).join(', '), teamOf(p).length, o.tasks.filter(t => t.projectId === p.id && !isClosed(t.status)).length, String(p.outputs || '').split(/\n+/).filter(Boolean).join('; '), f.cur, f.value, p.rewardScheme, p.rewardNote, f.gross, f.rows.reduce((a, r) => a + payOf(r).due, 0)]; })],
+      cols: [36, 12, 14, 13, 12, 24, 24, 22, 11, 11, 10, 14, 11, 24, 10, 12, 40, 9, 16, 24, 30, 16, 16], money: [18, 21, 22] },
+    { name: 'Tim', rows: [['Nama', 'Proyek', 'Afiliasi', 'Peran', 'Mulai', 'Selesai', 'Status proyek', 'Tugas terbuka', 'Jam 30 hari', 'Total jam'], ...team.sort((a, b) => a[0].localeCompare(b[0]))], cols: [26, 36, 14, 18, 11, 11, 13, 12, 11, 10], dec: [8, 9] },
+    { name: 'Tugas', rows: [['Proyek', 'Jenis', 'Nama', 'Penanggung jawab', 'Tenggat', 'Status'], ...o.tasks.filter(t => ids.has(t.projectId)).map(t => [nm(t.projectId), 'Tugas', t.title, who(t.assigneeId), t.dueDate, t.status]), ...o.deliverables.filter(t => ids.has(t.projectId)).map(t => [nm(t.projectId), 'Deliverable', t.name, who(t.picId), t.dueDate, t.status])], cols: [36, 12, 44, 26, 11, 13] },
+    { name: 'Reward', rows: [['Proyek', 'Afiliasi', 'Nama', 'Jenis', 'Posisi', 'Mata uang', 'Basis', 'Bruto', 'Pajak', 'Inst. fee', 'Sumbangan', 'Potongan lain', 'Neto', 'Status bayar', 'Sudah dibayar', 'Belum dibayar', 'Tanggal bayar', 'Reward non-uang', 'Catatan'], ...fin], cols: [36, 14, 26, 10, 22, 9, 10, 15, 13, 13, 13, 13, 15, 16, 15, 15, 12, 30, 30], money: [7, 8, 9, 10, 11, 12, 14, 15] },
+    { name: 'Info', rows: [['Diekspor', stamp()], ['Oleh', state.me.name], ['Cakupan', state.mon.org || 'Semua proyek berafiliasi ' + ORGS.join(' & ')], ['Perhatian', 'File ini memuat reward. Jangan dibagikan ke anggota atau tim.']], cols: [12, 70] }
+  ]);
+}
+
 /* ======================= EKSPOR EXCEL ======================= */
 const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
 function loadXlsx() {
@@ -1867,18 +2188,18 @@ async function exportXlsx(filename, sheets) {
 }
 const slug = s => String(s || 'proyek').replace(/[^\w\-]+/g, '_').replace(/_+/g, '_').slice(0, 40);
 const stamp = () => todayStr() + ' ' + new Date().toTimeString().slice(0, 5);
-const finHeader = ['No', 'Proyek', 'Nama', 'Posisi', 'Role proyek', 'Basis', 'Tarif', 'Volume', 'Bruto', 'Pajak (%)', 'Pajak', 'Inst. fee (%)', 'Inst. fee', 'Sumbangan (%)', 'Sumbangan', 'Potongan lain', 'Total potongan', 'Diterima (neto)', 'Catatan'];
+const finHeader = ['No', 'Proyek', 'Nama', 'Posisi', 'Role proyek', 'Basis', 'Tarif', 'Volume', 'Bruto', 'Pajak (%)', 'Pajak', 'Inst. fee (%)', 'Inst. fee', 'Sumbangan (%)', 'Sumbangan', 'Potongan lain', 'Total potongan', 'Diterima (neto)', 'Catatan', 'Reward non-uang', 'Status bayar', 'Sudah dibayar', 'Belum dibayar', 'Tanggal bayar'];
 function finRows(p, startNo = 1) {
   return state.finance.filter(r => r.projectId === p.id).map((r, i) => {
     const c = finCalc(r);
     return [startNo + i, p.name, r.userId ? userName(r.userId) : r.name, r.position || '', r.userId ? (roleOf(p, r.userId) || '') : 'Eksternal', r.basis || 'Paket',
-      +r.rate || 0, +r.qty || 0, c.gross, +r.taxPct || 0, c.tax, +r.instFeePct || 0, c.inst, +r.donationPct || 0, c.don, c.oth, c.ded, c.net, r.note || ''];
+      +r.rate || 0, +r.qty || 0, c.gross, +r.taxPct || 0, c.tax, +r.instFeePct || 0, c.inst, +r.donationPct || 0, c.don, c.oth, c.ded, c.net, r.note || '', r.nonCash || '', r.payStatus || 'Belum dibayar', payOf(r).paid, payOf(r).due, r.payDate || ''];
   });
 }
-const finSheetFmt = { money: [6, 8, 10, 12, 14, 15, 16, 17], pct: [9, 11, 13], cols: [5, 28, 26, 22, 18, 10, 14, 8, 15, 9, 13, 11, 13, 12, 13, 13, 15, 16, 30] };
+const finSheetFmt = { money: [6, 8, 10, 12, 14, 15, 16, 17, 21, 22], pct: [9, 11, 13], cols: [5, 28, 26, 22, 18, 10, 14, 8, 15, 9, 13, 11, 13, 12, 13, 13, 15, 16, 30, 28, 16, 15, 15, 12] };
 function summaryRows(p) {
   const f = projFin(p), s = f.s;
-  return [['LAPORAN KEUANGAN PROYEK'], [], ['Proyek', p.name], ['Kode', p.code || ''], ['Klien / mitra', p.client || ''], ['Periode', `${p.startDate || '-'} s.d. ${p.endDate || '-'}`], ['Status', p.status || ''], ['Mata uang', f.cur], [],
+  return [['LAPORAN KEUANGAN PROYEK'], [], ['Proyek', p.name], ['Kode', p.code || ''], ['Klien', p.client || ''], ['Afiliasi', affLabel(p.affiliation)], ['Partner', p.partners || ''], ['Sumber dana', p.fundingSource || ''], ['Sistem reward', p.rewardScheme || ''], ['Periode', `${p.startDate || '-'} s.d. ${p.endDate || '-'}`], ['Status', p.status || ''], ['Mata uang', f.cur], [],
     ['Nilai kontrak', f.value], ['Pajak kontrak (%)', +s.contractTaxPct || 0], ['Pajak kontrak', f.cTax], ['Institutional fee proyek (%)', +s.instFeePct || 0], ['Institutional fee proyek', f.pInst], ['Biaya lain / operasional', f.other],
     ['Total honor bruto', f.gross], ['Total pajak honor', f.tax], ['Total institutional fee honor', f.inst], ['Total sumbangan', f.don], ['Total potongan lain', f.oth], ['Total potongan personel', f.ded], ['Total diterima personel (neto)', f.net], ['Sisa anggaran', f.margin], [],
     ['Diekspor', stamp(), 'oleh', state.me.name]];
@@ -1888,7 +2209,7 @@ function tsRows(entries) {
 }
 async function exportProjectFinance(p) {
   const rows = finRows(p), f = projFin(p);
-  const tot = ['', 'TOTAL', '', '', '', '', '', '', f.gross, '', f.tax, '', f.inst, '', f.don, f.oth, f.ded, f.net, ''];
+  const tot = ['', 'TOTAL', '', '', '', '', '', '', f.gross, '', f.tax, '', f.inst, '', f.don, f.oth, f.ded, f.net, '', '', '', f.rows.reduce((a, r) => a + payOf(r).paid, 0), f.rows.reduce((a, r) => a + payOf(r).due, 0), ''];
   await exportXlsx(`Keuangan_${slug(p.code || p.name)}_${todayStr()}.xlsx`, [
     { name: 'Ringkasan', rows: summaryRows(p), cols: [32, 26, 8, 24], money: [1] },
     Object.assign({ name: 'Personel', rows: [finHeader, ...rows, tot] }, finSheetFmt),
@@ -1990,8 +2311,8 @@ function fieldHtml(f, v) {
   } else if (f.type === 'modechoice') {
     const card = (val, icon, t, d) => `<label class="mode-card ${val}"><input type="radio" name="${f.name}" value="${val}" ${v === val ? 'checked' : ''} ${f.disabled ? 'disabled' : ''}><span class="mc-ic">${ic(icon)}</span><span><b>${t}</b><small>${d}</small></span></label>`;
     return `<div class="field full"><span>${esc(f.label)}</span><div class="mode-cards">
-      ${card('team', 'users', 'Proyek Tim', 'Terlihat & dikerjakan oleh anggota yang Anda pilih, masing-masing dengan role-nya.')}
-      ${card('personal', 'key', 'Proyek Personal', 'Hanya Anda yang dapat melihat. Cocok untuk mengajar, riset pribadi, dan catatan sendiri.')}
+      ${card('team', 'users', 'Proyek Tim', 'Dikerjakan bersama anggota yang Anda pilih, masing-masing dengan role-nya.')}
+      ${card('personal', 'key', 'Proyek Personal', 'Anda kerjakan sendiri. Tertutup untuk orang lain, kecuali jika diberi afiliasi organisasi.')}
       </div>${f.hint ? `<small class="muted small">${f.hint}</small>` : ''}</div>`;
   } else if (f.type === 'team') {
     const cur = Array.isArray(v) ? v : [];
@@ -2062,9 +2383,13 @@ function projectForm(p, presetMode) {
   const fields = [
     { name: 'mode', label: p ? 'Jenis proyek' : 'Proyek ini untuk siapa?', type: 'modechoice', disabled: !canSwitch,
       hint: !p ? 'Pilih dengan teliti. Jenis proyek tetap bisa diubah nanti lewat Edit.' : canSwitch ? 'Jika jenis proyek diubah, Anda akan diminta konfirmasi sebelum disimpan.' : 'Hanya Director proyek yang dapat mengubah jenis proyek.' },
+    { name: 'affiliation', label: 'Afiliasi organisasi', type: 'select', required: true, full: true, allowEmpty: !p || !p.affiliation, emptyLabel: '— Pilih afiliasi', options: affOptions(p), disabled: !dir,
+      hint: dir ? AFF_HINT : 'Hanya Director proyek yang dapat mengubah afiliasi.' },
     { name: 'name', label: 'Nama proyek', required: true, full: true },
     { name: 'code', label: 'Kode', placeholder: 'mis. KNS-2026-01' },
-    { name: 'client', label: 'Klien / mitra / instansi' },
+    { name: 'client', label: 'Klien / pemberi kerja' },
+    { name: 'partners', label: 'Partner', placeholder: 'mis. Dinkes Bali, WHO (pisahkan dengan koma)' },
+    { name: 'fundingSource', label: 'Sumber dana', placeholder: 'mis. Hibah Kemdiktisaintek' },
     { name: 'category', label: 'Kategori', type: 'select', options: CATEGORIES },
     { name: 'status', label: 'Status', type: 'select', options: PROJECT_STATUS },
     { name: 'startDate', label: 'Tanggal mulai', type: 'date' },
@@ -2073,8 +2398,11 @@ function projectForm(p, presetMode) {
   if (!p || p.canSeeValue) {
     const lock = !!p && p.mode === 'team' && !p.canAdmin;
     fields.push({ name: 'contractValue', label: 'Nilai kontrak / dana', type: 'number', disabled: lock, placeholder: '0', hint: lock ? 'Hanya Director proyek yang dapat mengubah nilai kontrak.' : '' },
-      { name: 'currency', label: 'Mata uang', type: 'select', options: CURRENCIES, disabled: lock });
+      { name: 'currency', label: 'Mata uang', type: 'select', options: CURRENCIES, disabled: lock },
+      { name: 'rewardScheme', label: 'Sistem reward', type: 'select', allowEmpty: true, emptyLabel: '— Belum ditentukan', options: REWARD_SCHEMES, hint: 'Hanya terlihat oleh pengelola proyek dan manajemen.' },
+      { name: 'rewardNote', label: 'Ketentuan reward', placeholder: 'mis. dibayar per termin, 60% setelah laporan antara' });
   }
+  fields.push({ name: 'outputs', label: 'Target luaran (satu per baris)', type: 'textarea', full: true, placeholder: 'mis. 1 artikel jurnal internasional' });
   fields.push({ name: 'team', label: 'Susunan tim & role di proyek ini', type: 'team', users: active, disabled: !dir, teamOnly: true,
     hint: dir ? 'Pilih role untuk setiap anggota (minimal satu Director). Anggota yang ditambahkan, diubah role-nya, atau dikeluarkan akan menerima email.' : 'Hanya Director proyek yang dapat mengubah susunan tim.' });
   fields.push({ name: 'docLink', label: 'Link dokumen proyek', type: 'url', full: true, placeholder: 'https://drive.google.com/… (folder Drive, OneDrive, SharePoint, dll.)', hint: 'Tautan folder atau dokumen utama proyek: kontrak, TOR, laporan, dsb.' });
@@ -2093,6 +2421,12 @@ function projectForm(p, presetMode) {
         if (d.team && !d.team.some(x => x.role === 'Director')) throw new Error('Pilih minimal satu Director untuk proyek ini.');
       } else delete d.team;
       const others = (d.team || []).filter(x => x.userId !== state.me.id);
+      if (p && isOrg({ affiliation: d.affiliation }) && !isOrg(p)) {
+        const ok = await confirmDialog({ title: `Jadikan proyek ${affLabel(d.affiliation)}?`, confirmLabel: 'Ya, simpan', cancelLabel: 'Kembali ke form',
+          message: `<b>${esc(d.name || p.name)}</b> akan terlihat oleh manajemen dan semua anggota: tim, durasi, tugas, progres, luaran, dan partner.<ul><li>Nilai kontrak dan reward tidak terlihat oleh tim lain.</li><li>Setelah ini hanya Super Admin yang dapat melepas afiliasinya.</li></ul>` });
+        if (!ok) throw cancelled();
+      }
+      const orgAfter = isOrg({ affiliation: d.affiliation === undefined ? (p || {}).affiliation : d.affiliation });
       if (!p && m === 'team' && !others.length) {
         const ok = await confirmDialog({ title: 'Belum ada anggota lain', confirmLabel: 'Tetap buat proyek tim', cancelLabel: 'Kembali ke form',
           message: 'Proyek tim ini baru berisi Anda sendiri. Anggota bisa ditambahkan nanti lewat <b>Edit ▸ Susunan tim</b>.<br><br>Jika proyek ini memang hanya untuk Anda, pilih <b>Proyek Personal</b>.' });
@@ -2104,13 +2438,14 @@ function projectForm(p, presetMode) {
           const lose = teamOf(p).filter(x => x.userId !== state.me.id);
           const theirs = [...state.tasks, ...state.deliverables].filter(x => x.projectId === p.id && (x.assigneeId || x.picId) && (x.assigneeId || x.picId) !== state.me.id).length;
           ok = await confirmDialog({ title: 'Jadikan proyek personal?', danger: true, confirmLabel: 'Ya, jadikan personal',
-            message: `Setelah ini hanya Anda yang dapat melihat <b>${esc(p.name)}</b>.<ul>
+            message: `Setelah ini hanya Anda yang dapat membuka ruang kerja <b>${esc(p.name)}</b>.<ul>
+              ${orgAfter ? '<li>Karena berafiliasi, proyek ini tetap terlihat di Monitoring dan Peta Kesibukan.</li>' : ''}
               ${lose.length ? `<li><b>${lose.length} anggota</b> (${lose.map(x => esc(userName(x.userId))).join(', ')}) akan kehilangan akses dan menerima email pemberitahuan.</li>` : ''}
               ${theirs ? `<li>${theirs} tugas/deliverable yang ditugaskan ke orang lain tetap tersimpan, tetapi tidak lagi terlihat oleh mereka.</li>` : ''}
               <li>Milestone, deliverable, dan tugas tidak dihapus.</li><li>Anda bisa menjadikannya proyek tim lagi kapan saja.</li></ul>` });
         } else {
           ok = await confirmDialog({ title: 'Jadikan proyek tim?', confirmLabel: 'Ya, jadikan proyek tim',
-            message: `<b>${esc(p.name)}</b> akan dapat dilihat oleh ${others.length ? `<b>${others.length} anggota</b> yang Anda pilih (${others.map(x => esc(userName(x.userId)) + ' – ' + esc(x.role)).join(', ')}). Mereka akan menerima email.` : 'anggota yang Anda tambahkan nanti.'}<ul><li>Anda menjadi Director proyek ini.</li><li>Nilai kontrak hanya terlihat oleh Director dan Team Lead.</li></ul>` });
+            message: `<b>${esc(p.name)}</b> akan dapat dilihat oleh ${others.length ? `<b>${others.length} anggota</b> yang Anda pilih (${others.map(x => esc(userName(x.userId)) + ' – ' + esc(x.role)).join(', ')}). Mereka akan menerima email.` : 'anggota yang Anda tambahkan nanti.'}<ul><li>Anda menjadi Director proyek ini.</li><li>Nilai kontrak dan reward hanya terlihat oleh Director, Team Lead, Admin Proyek${orgAfter ? ', dan manajemen' : ''}.</li></ul>` });
         }
         if (!ok) throw cancelled();
       }
@@ -2239,7 +2574,7 @@ function userForm(u) {
   const fields = [
     { name: 'name', label: 'Nama lengkap', required: true },
     { name: 'email', label: 'Email', type: 'email', required: true },
-    { name: 'role', label: 'Jenis akun', type: 'select', options: accountOptions(), disabled: !!u && u.id === state.me.id, hint: isSuper() ? 'Super Admin: lihat & kelola semua proyek tim. Admin Organisasi: hanya mengurus akun. Role di proyek diatur di masing-masing proyek.' : 'Admin Organisasi hanya mengurus akun. Hanya Super Admin yang dapat menunjuk Super Admin.' }
+    { name: 'role', label: 'Jenis akun', type: 'select', options: accountOptions(), disabled: !!u && u.id === state.me.id, hint: isSuper() ? 'Super Admin: lihat & kelola semua proyek tim. Manajemen: memantau semua proyek berafiliasi termasuk reward, tanpa mengubah. Admin Organisasi: hanya mengurus akun. Role di proyek diatur di masing-masing proyek.' : 'Admin Organisasi hanya mengurus akun. Hanya Super Admin yang dapat menunjuk Super Admin atau Manajemen.' }
   ];
   if (u) fields.push({ name: 'active', label: 'Status akun', type: 'select', disabled: u.id === state.me.id, options: [{ value: 'yes', label: 'Aktif' }, { value: 'no', label: 'Nonaktif' }] });
   openForm({
@@ -2247,8 +2582,11 @@ function userForm(u) {
     intro: u ? '' : 'Password sementara akan dikirim otomatis ke email anggota.',
     values: u ? Object.assign({}, u, { role: accountType(u) }) : { role: 'Anggota' },
     onSubmit: async d => {
+      if (d.role === 'Manajemen' && (!u || accountType(u) !== 'Manajemen')) {
+        if (!await confirmDialog({ title: 'Jadikan Manajemen?', confirmLabel: 'Ya, jadikan Manajemen', message: `<b>${esc(d.name || (u && u.name) || '')}</b> akan dapat <b>melihat nilai kontrak dan reward semua proyek ${ORGS.join(' dan ')}</b>, tanpa bisa mengubahnya.` })) throw cancelled();
+      }
       if (d.role === 'Super Admin' && (!u || accountType(u) !== 'Super Admin')) {
-        if (!await confirmDialog({ title: 'Jadikan Super Admin?', confirmLabel: 'Ya, jadikan Super Admin', message: `<b>${esc(d.name || (u && u.name) || '')}</b> akan dapat <b>melihat dan mengelola semua proyek tim</b> di organisasi, termasuk nilai kontrak, keuangan, susunan tim, dan menghapus proyek. Proyek personal orang lain tetap privat.` })) throw cancelled();
+        if (!await confirmDialog({ title: 'Jadikan Super Admin?', confirmLabel: 'Ya, jadikan Super Admin', message: `<b>${esc(d.name || (u && u.name) || '')}</b> akan dapat <b>melihat dan mengelola semua proyek tim</b> di organisasi, termasuk nilai kontrak, keuangan, susunan tim, dan menghapus proyek. Proyek personal tanpa afiliasi milik orang lain tetap privat.` })) throw cancelled();
       }
       upsert('users', await api('saveUser', Object.assign({ id: u && u.id }, d))); toast(u ? 'Akun diperbarui' : 'Akun ditambahkan, email terkirim'); render();
     }
@@ -2348,7 +2686,15 @@ new MutationObserver(() => labelTables()).observe(document.body, { childList: tr
 
 /* ======================= EVENTS ======================= */
 const ACT = {
-  nav: d => { state.view = d.view; document.body.classList.remove('menu-open'); render(); window.scrollTo(0, 0); },
+  nav: d => { state.view = d.view; document.body.classList.remove('menu-open'); render(); window.scrollTo(0, 0); if (d.view === 'monitor' || d.view === 'rewards') reloadOrg(); },
+  'mon-tab': d => { state.mon.tab = d.tab; render(); },
+  'mon-export': () => exportMonitor(),
+  'org-open': d => openOrg(d.id, d.tab),
+  'org-tab': d => { state.orgTab = d.tab; refreshOrg(); },
+  'org-person': d => openPerson(d.id),
+  'org-work': d => { closeAll(); openProject(d.id); },
+  'org-aff': d => affChangeForm(orgProj(d.id)),
+  'aff-fill': () => affFillForm(),
   mode: d => { state.mode = d.mode; if (state.view === 'team') state.view = 'dashboard'; render(); },
   'toggle-menu': () => {
     const open = document.body.classList.toggle('menu-open');
@@ -2357,7 +2703,7 @@ const ACT = {
   },
   prefs: () => openSettings(),
   scope: d => { state.scope = d.scope; render(); toast(d.scope === 'all' ? 'Menampilkan semua proyek tim organisasi' : 'Menampilkan proyek yang Anda ikuti saja'); },
-  'toggle-money': () => { setPrefs({ hideMoney: !prefs.hideMoney }); render(); refreshDetail(); refreshFin(); toast(prefs.hideMoney ? 'Nominal disembunyikan' : 'Nominal ditampilkan'); },
+  'toggle-money': () => { setPrefs({ hideMoney: !prefs.hideMoney }); render(); refreshDetail(); refreshFin(); refreshOrg(); toast(prefs.hideMoney ? 'Nominal disembunyikan' : 'Nominal ditampilkan'); },
   'cal-nav': d => { const c = state.cal, st = +d.step; if (!st) { const n = new Date(); c.y = n.getFullYear(); c.m = n.getMonth(); } else { const n = new Date(c.y, c.m + st, 1); c.y = n.getFullYear(); c.m = n.getMonth(); } render(); },
   'cal-open': d => { const day = modals.find(m => m.dataset.id === 'calday'); if (day) removeModal(day); state.detailTab = d.tab || 'milestones'; if (state.detail) { const m = modals.find(x => x.dataset.id === 'detail'); if (m) removeModal(m); } openProject(d.pid); },
   'cal-day': d => calDayModal(d.date),
@@ -2382,7 +2728,7 @@ const ACT = {
   'fin-fill': d => financeFill(proj(d.id)).catch(e => toast(e.message, 'bad')),
   'fin-export': d => exportProjectFinance(proj(d.id)),
   'fin-export-all': () => exportAllFinance(),
-  refresh: async () => { try { await load(); showError(null); render(); refreshDetail(); refreshFin(); toast('Data diperbarui'); } catch (e) { showError('Gagal memuat data dari server: ' + e.message); toast(e.message, 'bad'); } },
+  refresh: async () => { try { await load(); showError(null); render(); refreshDetail(); refreshFin(); refreshOrg(); toast('Data diperbarui'); } catch (e) { showError('Gagal memuat data dari server: ' + e.message); toast(e.message, 'bad'); } },
   diag: () => openDiag(),
   logout: () => signOut(false),
   'change-pw': () => changePasswordForm(false),
@@ -2414,7 +2760,7 @@ const ACT = {
     if (!await confirmDialog({ title: 'Tolak pendaftaran?', danger: true, confirmLabel: 'Tolak', message: `Pendaftaran <b>${esc(u.name)}</b> (${esc(u.email)}) akan ditolak dan akunnya dinonaktifkan.` })) return;
     try { upsert('users', await api('saveUser', { id: u.id, active: 'no' })); toast('Pendaftaran ditolak'); render(); } catch (err) { toast(err.message, 'bad'); }
   },
-  'edit-user': d => { const u = user(d.id); if (isSuperRole(u.role) && !isSuper()) return toast('Akun Super Admin hanya dapat diubah oleh Super Admin.', 'bad'); userForm(u); },
+  'edit-user': d => { const u = user(d.id); if (isProtectedAcc(u) && !isSuper()) return toast('Akun Super Admin dan Manajemen hanya dapat diubah oleh Super Admin.', 'bad'); userForm(u); },
   'reset-pw': async (d, el, e) => {
     e.stopPropagation(); const u = user(d.id);
     if (!await confirmDialog({ title: 'Reset password?', confirmLabel: 'Reset & kirim email', message: `Password <b>${esc(u.name)}</b> akan diganti dengan password sementara yang dikirim ke ${esc(u.email)}.` })) return;
@@ -2427,6 +2773,8 @@ document.addEventListener('click', e => {
   const fn = ACT[el.dataset.act]; if (!fn) return;
   e.preventDefault(); e.stopPropagation(); fn(el.dataset, el, e);
 });
+const monFilter = e => { const el = e.target.closest('[data-mon]'); if (!el) return; state.mon[el.dataset.mon] = el.value; const l = $('#monList'); if (l) l.innerHTML = monList(); };
+document.addEventListener('input', monFilter);
 document.addEventListener('input', e => {
   const el = e.target.closest('[data-filter]'); if (!el || el.dataset.rerender) return;
   state.filters[el.dataset.filter] = el.value;
@@ -2458,6 +2806,7 @@ function demoSeed() {
     { id: 'U2', name: 'Sari Wulandari', email: 'sari@contoh.co.id', role: 'Anggota', active: 'yes', mustChange: 'no' },
     { id: 'U3', name: 'Budi Santoso', email: 'budi@contoh.co.id', role: 'Anggota', active: 'yes', mustChange: 'no' },
     { id: 'U4', name: 'Rina Kusuma', email: 'rina@contoh.co.id', role: 'Anggota', active: 'yes', mustChange: 'no' },
+    { id: 'U6', name: 'Prof. Ketut Mahendra', email: 'ketut@contoh.ac.id', role: 'Manajemen', active: 'yes', mustChange: 'no' },
     { id: 'U5', name: 'Made Arya Wiguna', email: 'arya@contoh.ac.id', role: 'Anggota', active: 'pending', mustChange: 'no', createdAt: d(0) + ' 08:42' }
   ];
   const base = { currency: 'IDR', ownerId: 'U1' };
@@ -2477,7 +2826,11 @@ function demoSeed() {
     { id: 'P5', code: 'MK-MP-01', name: 'Mata Kuliah Manajemen Proyek — Semester Ganjil', client: 'Program Studi Teknik Sipil', category: 'Pengajaran', mode: 'personal', status: 'Berjalan', contractValue: '', startDate: d(-58), endDate: d(52), leadId: 'U1', memberIds: '', description: '3 SKS · kelas A & B · 74 mahasiswa' },
     { id: 'P6', code: 'PUB-26-02', name: 'Artikel Jurnal Sinta 2: Resiliensi Subak', client: 'Jurnal Teknik Sipil', category: 'Penelitian', mode: 'personal', status: 'Berjalan', contractValue: '', startDate: d(-30), endDate: d(35), leadId: 'U1', memberIds: '', description: '' }
     , { id: 'P7', code: 'KNS-26-05', name: 'Evaluasi Program Sanitasi Berbasis Masyarakat', client: 'Bappeda Kab. Gianyar', category: 'Konsultansi', mode: 'team', status: 'Berjalan', contractValue: '275000000', startDate: d(-15), endDate: d(75), ownerId: 'U2', description: 'Proyek yang tidak Anda ikuti; terlihat karena Anda Super Admin.' }
-  ].map(p => Object.assign({}, base, p, { team: (TEAMS[p.id] || []).map(([userId, role]) => ({ userId, role })) }));
+  ].map(p => Object.assign({}, base, p, {
+    P1: { affiliation: 'CPHI', partners: 'Majelis Subak Gianyar', fundingSource: 'APBD Provinsi', outputs: 'Laporan akhir\nPolicy brief', rewardScheme: 'Honor (uang)', rewardNote: 'Dibayar per termin' },
+    P2: { affiliation: 'CPHI,PIKAT', partners: 'Dinas Pariwisata, 5 pemerintah desa', fundingSource: 'APBN', outputs: 'Dokumen masterplan\n1 artikel jurnal nasional', rewardScheme: 'Honor dan kredit publikasi' },
+    P3: { affiliation: 'PIKAT', fundingSource: 'Hibah Kemdiktisaintek', outputs: '1 artikel jurnal internasional' }, P4: { affiliation: 'CPHI' }, P6: { affiliation: 'PIKAT', outputs: '1 artikel Sinta 2' }
+  }[p.id] || {}, { team: (TEAMS[p.id] || []).map(([userId, role]) => ({ userId, role })) }));
   const milestones = [
     ['M1', 'P1', 'Laporan Pendahuluan', d(-40), 20, 'Selesai'], ['M2', 'P1', 'Laporan Antara', d(-2), 40, 'Dikerjakan'], ['M3', 'P1', 'Laporan Akhir', d(40), 40, 'Belum Mulai'],
     ['M4', 'P2', 'Inception Report', d(-6), 15, 'Selesai'], ['M5', 'P2', 'FGD Pemangku Kepentingan', d(12), 25, 'Dikerjakan'], ['M6', 'P2', 'Draft Masterplan', d(62), 35, 'Belum Mulai'], ['M7', 'P2', 'Final Masterplan', d(116), 25, 'Belum Mulai'],
@@ -2522,6 +2875,7 @@ function demoSeed() {
     { id: 'P2', instFeePct: '10', contractTaxPct: '11', otherCosts: '45000000', defaultTaxPct: '5', defaultInstFeePct: '10', defaultDonationPct: '2.5', note: '' },
     { id: 'P4', instFeePct: '7.5', contractTaxPct: '11', otherCosts: '20000000', defaultTaxPct: '5', defaultInstFeePct: '10', defaultDonationPct: '0', note: '' }
   ];
+  Object.assign(finance[0], { payStatus: 'Dibayar sebagian', paidAmount: '40000000' }); Object.assign(finance[2], { nonCash: 'Penulis ketiga artikel' }); Object.assign(finance[4], { payStatus: 'Lunas' });
   return { users, projects, milestones, deliverables, tasks, activity, timesheets, finance, projectFinance };
 }
 function demoDecorate(p, me) {
@@ -2532,8 +2886,15 @@ function demoDecorate(p, me) {
   c.canAdmin = c.myRole === 'Director' || c.viaSuper;
   c.canManage = c.canAdmin || c.myRole === 'Team Lead' || c.myRole === 'Admin Proyek';
   c.canSeeValue = c.canManage;
-  if (!c.canSeeValue) c.contractValue = '';
+  if (!c.canSeeValue) { c.contractValue = ''; c.rewardScheme = ''; c.rewardNote = ''; }
   return c;
+}
+/** Tiruan orgData_ di Code.gs. Akun demo adalah Super Admin, jadi reward ikut tampil. */
+function demoOrg() {
+  const projects = demo.projects.filter(isOrg).map(p => Object.assign({}, p, { team: p.mode === 'personal' ? [{ userId: p.ownerId, role: 'Director' }] : p.team })), ids = new Set(projects.map(p => p.id));
+  const at = k => demo[k].filter(x => ids.has(x.projectId)), hours = {}, since = addDays(todayStr(), -30);
+  at('timesheets').forEach(t => { const k = t.projectId + '|' + t.userId, h = hours[k] = hours[k] || { projectId: t.projectId, userId: t.userId, total: 0, last30: 0 }; h.total += +t.hours; if (t.date >= since) h.last30 += +t.hours; });
+  return { projects, milestones: at('milestones'), deliverables: at('deliverables'), tasks: at('tasks'), hours: Object.values(hours), finance: at('finance'), projectFinance: demo.projectFinance.filter(f => ids.has(f.id)), unset: demo.projects.filter(p => !p.affiliation).length };
 }
 function demoApi(action, p) {
   if (!demo) demo = demoSeed();
@@ -2547,8 +2908,10 @@ function demoApi(action, p) {
     const ps = demo.projects.map(x => demoDecorate(x, me)), man = new Set(ps.filter(x => x.canManage).map(x => x.id));
     return JSON.parse(JSON.stringify(Object.assign({ me, rev: 0 }, demo, { projects: ps,
       timesheets: demo.timesheets.filter(t => t.userId === me.id || man.has(t.projectId)),
-      finance: demo.finance.filter(f => man.has(f.projectId)), projectFinance: demo.projectFinance.filter(f => man.has(f.id)) })));
+      finance: demo.finance.filter(f => man.has(f.projectId)), projectFinance: demo.projectFinance.filter(f => man.has(f.id)), org: demoOrg(),
+      myRewards: demo.finance.filter(f => f.userId === me.id).map(f => Object.assign({}, f, { projectName: (demo.projects.find(p => p.id === f.projectId) || {}).name, currency: 'IDR' })) })));
   }
+  if (action === 'saveAffiliation') { demo.projects.find(x => x.id === p.id).affiliation = p.affiliation; return { id: p.id, affiliation: p.affiliation }; }
   if (action === 'saveProjectFinance') {
     let r = demo.projectFinance.find(x => x.id === p.projectId);
     if (!r) { r = { id: p.projectId }; demo.projectFinance.push(r); }
